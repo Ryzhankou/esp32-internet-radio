@@ -25,7 +25,7 @@ extern Audio audio;
 #define VIS_REFLECT     0x1082  // Very dim for reflection
 
 // UI State
-enum Scene { SCENE_MAIN, SCENE_LIST, SCENE_BT };
+enum Scene { SCENE_MAIN, SCENE_LIST };
 Scene currentScene = SCENE_MAIN;
 
 String currentStationName = "No Station";
@@ -48,48 +48,33 @@ bool isPlaying = false;
 #define BTN_LIST_W 45
 #define BTN_LIST_H 20
 
-#define BTN_BT_X 220
-#define BTN_BT_Y 218
-#define BTN_BT_W 45
-#define BTN_BT_H 20
-
 #define BTN_VOL_UP_X 280
 #define BTN_VOL_UP_Y 65
 #define BTN_VOL_DN_X 40
 #define BTN_VOL_DN_Y 65
 #define BTN_VOL_SIZE 40
 
-// Bluetooth state (defined in main.cpp)
-extern bool btEnabled;
-extern bool btConnected;
-String btDeviceName = "";
-
-// External Bluetooth functions (from main.cpp)
-extern void bt_toggle();
-extern void bt_startScan();
-extern void bt_connect(int index);
-extern void bt_disconnect();
-extern bool bt_isConnected();
-extern String bt_getDeviceName();
-extern String* bt_getScannedDevices();
-extern int bt_getScannedCount();
-
 void gui_set_ip(String ip) {
   currentIP = ip;
   if (currentScene == SCENE_MAIN) {
-    // Redraw IP on screen
-    tft.fillRect(50, 220, 100, 18, BG_COLOR);
+    // Redraw IP on screen (wider area for full IP)
+    tft.fillRect(45, 218, 130, 20, BG_COLOR);
     tft.setTextColor(TEXT_MUTED, BG_COLOR);
-    tft.setTextDatum(BC_DATUM);
-    tft.drawString(currentIP, 100, 235, 1);
+    tft.setTextDatum(TL_DATUM);  // Top-left align
+    tft.drawString(currentIP, 45, 223, 1);
   }
 }
 
 void showVolume(int vol) {
-  tft.fillRect(130, 50, 60, 30, BG_COLOR);
+  if (currentScene != SCENE_MAIN) return;
+  tft.fillRect(140, 68, 40, 20, BG_COLOR);
   tft.setTextColor(TEXT_PRIMARY, BG_COLOR);
   tft.setTextDatum(MC_DATUM);
-  tft.drawString(String(vol), 160, 65, 4);
+  tft.drawString(String(vol), 160, 78, 2);  // Smaller font, lower position
+}
+
+void gui_update_volume(int vol) {
+  showVolume(vol);
 }
 
 void drawVolumeButtons() {
@@ -119,12 +104,12 @@ void drawMainScreen() {
   tft.setTextDatum(TC_DATUM);
   String song = currentSongTitle.length() > 0 ? currentSongTitle : "---";
   if (song.length() > 28) song = song.substring(0, 26) + "..";
-  tft.drawString(song, 160, 40, 2);
+  tft.drawString(song, 160, 38, 2);
 
-  // Volume display
+  // Volume display (smaller, below song title)
   tft.setTextColor(TEXT_MUTED, BG_COLOR);
   tft.setTextDatum(MC_DATUM);
-  tft.drawString(String(audio.getVolume()), 160, 65, 4);
+  tft.drawString(String(audio.getVolume()), 160, 78, 2);
 
   drawVolumeButtons();
 
@@ -135,17 +120,10 @@ void drawMainScreen() {
   tft.setTextColor(TEXT_MUTED, BG_COLOR);
   tft.setTextDatum(BL_DATUM);
   if (currentTemp != 0) {
-    tft.drawString(String(currentTemp, 0) + "C", 8, 235, 2);
+    tft.drawString(String(currentTemp, 0) + "C", 5, 235, 1);  // Smaller font for temp
   }
-  tft.setTextDatum(BC_DATUM);
-  tft.drawString(currentIP, 100, 235, 1);
-
-  // BT button (bottom bar, before LIST)
-  uint16_t btColor = btConnected ? 0x07FF : TEXT_DIM; // Cyan if connected
-  tft.drawRect(BTN_BT_X, BTN_BT_Y, BTN_BT_W, BTN_BT_H, btColor);
-  tft.setTextColor(btColor, BG_COLOR);
-  tft.setTextDatum(MC_DATUM);
-  tft.drawString("BT", BTN_BT_X + BTN_BT_W/2, BTN_BT_Y + BTN_BT_H/2, 1);
+  tft.setTextDatum(TL_DATUM);
+  tft.drawString(currentIP, 45, 223, 1);
 
   // LIST button (bottom bar, right side)
   tft.drawRect(BTN_LIST_X, BTN_LIST_Y, BTN_LIST_W, BTN_LIST_H, TEXT_DIM);
@@ -187,136 +165,25 @@ void drawStationList() {
   tft.drawString("BACK", 280, 212, 2);
 }
 
-// Bluetooth device list storage for GUI
-String btDevices[10];
-int btDeviceCount = 0;
-
-void drawBluetoothScreen() {
-  currentScene = SCENE_BT;
-  tft.fillScreen(BG_COLOR);
-  
-  tft.setTextColor(0x07FF, BG_COLOR); // Cyan title
-  tft.setTextDatum(TC_DATUM);
-  tft.drawString("BLUETOOTH", 160, 8, 4);
-  tft.drawFastHLine(40, 35, 240, TEXT_MUTED);
-
-  // Status
-  tft.setTextDatum(TL_DATUM);
-  tft.setTextColor(TEXT_DIM, BG_COLOR);
-  tft.drawString("Status: ", 15, 45, 2);
-  
-  if (btConnected) {
-    tft.setTextColor(0xA6E3, BG_COLOR); // Green
-    tft.drawString("Connected", 80, 45, 2);
-    tft.setTextColor(TEXT_PRIMARY, BG_COLOR);
-    String devName = btDeviceName.length() > 20 ? btDeviceName.substring(0, 18) + ".." : btDeviceName;
-    tft.drawString(devName, 15, 65, 2);
-    
-    // Disconnect button
-    tft.drawRect(200, 55, 100, 25, 0xF800); // Red
-    tft.setTextColor(0xF800, BG_COLOR);
-    tft.setTextDatum(MC_DATUM);
-    tft.drawString("DISCONNECT", 250, 67, 1);
-  } else {
-    tft.setTextColor(TEXT_MUTED, BG_COLOR);
-    tft.drawString("Not connected", 80, 45, 2);
-    
-    // Scan button
-    tft.drawRect(200, 55, 100, 25, 0x07FF); // Cyan
-    tft.setTextColor(0x07FF, BG_COLOR);
-    tft.setTextDatum(MC_DATUM);
-    tft.drawString("SCAN", 250, 67, 1);
-  }
-  
-  // Device list
-  tft.setTextDatum(TL_DATUM);
-  tft.setTextColor(TEXT_DIM, BG_COLOR);
-  tft.drawString("Available devices:", 15, 95, 2);
-  
-  int y = 115;
-  for (int i = 0; i < btDeviceCount && i < 5; i++) {
-    if (y > 180) break;
-    
-    tft.setTextColor(TEXT_DIM, BG_COLOR);
-    String name = btDevices[i];
-    if (name.length() > 24) name = name.substring(0, 22) + "..";
-    tft.drawString(name, 25, y, 2);
-    y += 20;
-  }
-  
-  if (btDeviceCount == 0) {
-    tft.setTextColor(TEXT_MUTED, BG_COLOR);
-    tft.drawString("Press SCAN to search", 25, 120, 2);
-  }
-
-  // Back button
-  tft.drawRect(250, 195, 60, 35, TEXT_DIM);
-  tft.setTextColor(TEXT_DIM, BG_COLOR);
-  tft.setTextDatum(MC_DATUM);
-  tft.drawString("BACK", 280, 212, 2);
-}
-
-void gui_set_bt_status(bool connected, String deviceName) {
-  btConnected = connected;
-  btDeviceName = deviceName;
-  
-  if (currentScene == SCENE_MAIN) {
-    // Update BT button color
-    uint16_t btColor = btConnected ? 0x07FF : TEXT_DIM;
-    tft.fillRect(BTN_BT_X - 1, BTN_BT_Y - 1, BTN_BT_W + 2, BTN_BT_H + 2, BG_COLOR);
-    tft.drawRect(BTN_BT_X, BTN_BT_Y, BTN_BT_W, BTN_BT_H, btColor);
-    tft.setTextColor(btColor, BG_COLOR);
-    tft.setTextDatum(MC_DATUM);
-    tft.drawString("BT", BTN_BT_X + BTN_BT_W/2, BTN_BT_Y + BTN_BT_H/2, 1);
-  } else if (currentScene == SCENE_BT) {
-    drawBluetoothScreen();
-  }
-}
-
-void gui_show_bt_scan() {
-  if (currentScene == SCENE_BT) {
-    tft.fillRect(15, 110, 290, 80, BG_COLOR);
-    tft.setTextColor(0x07FF, BG_COLOR);
-    tft.setTextDatum(MC_DATUM);
-    tft.drawString("Scanning...", 160, 140, 2);
-  }
-}
-
-void gui_update_bt_devices(String devices[], int count) {
-  btDeviceCount = min(count, 10);
-  for (int i = 0; i < btDeviceCount; i++) {
-    btDevices[i] = devices[i];
-  }
-  if (currentScene == SCENE_BT) {
-    drawBluetoothScreen();
-  }
-}
-
-void gui_hide_bt_scan() {
-  if (currentScene == SCENE_BT) {
-    drawBluetoothScreen();
-  }
-}
-
 void gui_update_weather(float temp, int code) {
   currentTemp = temp;
   if (currentScene == SCENE_MAIN) {
-    tft.fillRect(0, 225, 70, 15, BG_COLOR);
+    tft.fillRect(0, 225, 40, 15, BG_COLOR);
     tft.setTextColor(TEXT_MUTED, BG_COLOR);
     tft.setTextDatum(BL_DATUM);
-    tft.drawString(String(temp, 0) + "C", 10, 237, 2);
+    tft.drawString(String(temp, 0) + "C", 5, 235, 1);
   }
 }
 
 void gui_update_meta(String title) {
   currentSongTitle = title;
   if (currentScene == SCENE_MAIN) {
-    tft.fillRect(0, 35, 320, 22, BG_COLOR);
+    tft.fillRect(0, 30, 320, 20, BG_COLOR);
     tft.setTextColor(TEXT_DIM, BG_COLOR);
     tft.setTextDatum(TC_DATUM);
     String song = title.length() > 0 ? title : "---";
     if (song.length() > 28) song = song.substring(0, 26) + "..";
-    tft.drawString(song, 160, 40, 2);
+    tft.drawString(song, 160, 35, 2);
   }
 }
 
@@ -434,13 +301,7 @@ void handleTouch() {
   lastTouch = millis();
 
   if (currentScene == SCENE_MAIN) {
-    // BT button
-    if (x >= BTN_BT_X && x <= BTN_BT_X + BTN_BT_W && 
-        y >= BTN_BT_Y && y <= BTN_BT_Y + BTN_BT_H) {
-      drawBluetoothScreen();
-    }
-    // LIST button
-    else if (x >= BTN_LIST_X && x <= BTN_LIST_X + BTN_LIST_W && 
+    if (x >= BTN_LIST_X && x <= BTN_LIST_X + BTN_LIST_W && 
         y >= BTN_LIST_Y && y <= BTN_LIST_Y + BTN_LIST_H) {
       drawStationList();
     }
@@ -468,26 +329,6 @@ void handleTouch() {
       if (idx >= 0 && idx < (int)stations.size()) {
         playStation(idx);
         drawMainScreen();
-      }
-    }
-  } else if (currentScene == SCENE_BT) {
-    // Back button
-    if (x > 240 && y > 180) {
-      drawMainScreen();
-    }
-    // Scan/Disconnect button
-    else if (x >= 200 && x <= 300 && y >= 55 && y <= 80) {
-      if (btConnected) {
-        bt_disconnect();
-      } else {
-        bt_startScan();
-      }
-    }
-    // Device selection (tap on device name)
-    else if (y >= 115 && y < 195 && x >= 15 && x < 280) {
-      int idx = (y - 115) / 20;
-      if (idx >= 0 && idx < btDeviceCount) {
-        bt_connect(idx);
       }
     }
   }

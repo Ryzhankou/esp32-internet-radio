@@ -48,7 +48,7 @@ const char index_html[] PROGMEM = R"rawliteral(
             margin-bottom: 16px;
         }
 
-        input {
+        input[type="text"], input[type="number"] {
             width: 100%;
             padding: 12px;
             margin: 8px 0;
@@ -57,6 +57,22 @@ const char index_html[] PROGMEM = R"rawliteral(
             color: white;
             border-radius: 8px;
             box-sizing: border-box;
+        }
+
+        input[type="range"] {
+            width: 100%;
+            margin: 8px 0;
+            accent-color: var(--primary);
+        }
+
+        select {
+            width: 100%;
+            padding: 12px;
+            margin: 8px 0;
+            background: #313244;
+            border: 1px solid #45475a;
+            color: white;
+            border-radius: 8px;
         }
 
         button {
@@ -85,6 +101,22 @@ const char index_html[] PROGMEM = R"rawliteral(
         .station-item.active { border: 1px solid var(--success); }
         .play-btn { background: var(--success); width: auto; padding: 6px 12px; font-size: 0.8rem; }
         .del-btn { background: #f38ba8; width: auto; padding: 6px 12px; margin-left: 8px; font-size: 0.8rem; }
+        
+        .volume-display {
+            text-align: center;
+            font-size: 2rem;
+            color: var(--primary);
+            margin: 8px 0;
+        }
+        .vol-btns {
+            display: flex;
+            gap: 8px;
+        }
+        .vol-btns button {
+            flex: 1;
+            font-size: 1.5rem;
+            padding: 8px;
+        }
     </style>
 </head>
 <body>
@@ -98,6 +130,16 @@ const char index_html[] PROGMEM = R"rawliteral(
         </div>
 
         <div class="card">
+            <h2>🔊 Volume</h2>
+            <div class="volume-display" id="vol-display">--</div>
+            <input type="range" id="vol-slider" min="0" max="21" value="8" oninput="setVolume(this.value)">
+            <div class="vol-btns">
+                <button onclick="changeVolume(-1)">−</button>
+                <button onclick="changeVolume(1)">+</button>
+            </div>
+        </div>
+
+        <div class="card">
             <h2>Manage Stations</h2>
             <div id="stations" class="station-list"></div>
             
@@ -108,32 +150,34 @@ const char index_html[] PROGMEM = R"rawliteral(
         </div>
 
         <div class="card">
-            <h2>🔊 Bluetooth Speaker</h2>
-            <div id="bt-status" style="margin-bottom: 12px;">
-                <span id="bt-state">Not connected</span>
-                <span id="bt-device" style="color: var(--success); margin-left: 8px;"></span>
-            </div>
-            <div style="display: flex; gap: 8px; margin-bottom: 12px;">
-                <button id="bt-scan-btn" onclick="btScan()" style="flex:1;">Scan Devices</button>
-                <button id="bt-disconnect-btn" onclick="btDisconnect()" style="flex:1; background:#f38ba8; display:none;">Disconnect</button>
-            </div>
-            <div id="bt-devices" class="station-list"></div>
+            <h2>⚙️ Display Settings</h2>
+            <label>Screen Rotation:</label>
+            <select id="rotation" onchange="setRotation(this.value)">
+                <option value="0">0° (Portrait)</option>
+                <option value="1">90° (Landscape)</option>
+                <option value="2">180° (Portrait Inverted)</option>
+                <option value="3">270° (Landscape Inverted)</option>
+            </select>
         </div>
 
         <div class="card">
-            <h2>Weather Settings</h2>
-            <input type="number" id="lat" placeholder="Latitude (e.g. 52.52)">
-            <input type="number" id="lon" placeholder="Longitude (e.g. 13.41)">
+            <h2>🌤️ Weather Settings</h2>
+            <input type="number" id="lat" placeholder="Latitude (e.g. 52.52)" step="0.01">
+            <input type="number" id="lon" placeholder="Longitude (e.g. 13.41)" step="0.01">
             <button onclick="saveConfig()">Save Settings</button>
         </div>
     </div>
 
     <script>
-        // API Interactions
+        let currentVolume = 8;
+
         function fetchStatus() {
             fetch('/api/status').then(r => r.json()).then(data => {
-                document.getElementById('status').innerText = `Volume: ${data.volume}% | WiFi: ${data.rssi}dBm`;
+                document.getElementById('status').innerText = `Volume: ${data.volume} | WiFi: ${data.rssi}dBm`;
                 document.getElementById('now-playing').innerText = data.currentStation || "Stopped";
+                currentVolume = data.volume;
+                document.getElementById('vol-display').innerText = data.volume;
+                document.getElementById('vol-slider').value = data.volume;
             });
         }
 
@@ -154,6 +198,28 @@ const char index_html[] PROGMEM = R"rawliteral(
                     container.appendChild(div);
                 });
             });
+        }
+
+        function fetchRotation() {
+            fetch('/api/rotation').then(r => r.json()).then(data => {
+                document.getElementById('rotation').value = data.rotation;
+            });
+        }
+
+        function setVolume(val) {
+            currentVolume = parseInt(val);
+            document.getElementById('vol-display').innerText = val;
+            fetch(`/api/volume?value=${val}`, {method:'POST'});
+        }
+
+        function changeVolume(delta) {
+            let newVol = Math.max(0, Math.min(21, currentVolume + delta));
+            document.getElementById('vol-slider').value = newVol;
+            setVolume(newVol);
+        }
+
+        function setRotation(val) {
+            fetch(`/api/rotation?value=${val}`, {method:'POST'});
         }
 
         function addStation() {
@@ -190,82 +256,11 @@ const char index_html[] PROGMEM = R"rawliteral(
             }).then(() => alert('Saved'));
         }
 
-        // Bluetooth functions
-        function fetchBtStatus() {
-            fetch('/api/bt/status').then(r => r.json()).then(data => {
-                const stateEl = document.getElementById('bt-state');
-                const deviceEl = document.getElementById('bt-device');
-                const scanBtn = document.getElementById('bt-scan-btn');
-                const disconnectBtn = document.getElementById('bt-disconnect-btn');
-                
-                if (data.connected) {
-                    stateEl.innerText = 'Connected to:';
-                    stateEl.style.color = 'var(--success)';
-                    deviceEl.innerText = data.device;
-                    scanBtn.style.display = 'none';
-                    disconnectBtn.style.display = 'block';
-                } else {
-                    stateEl.innerText = data.scanning ? 'Scanning...' : 'Not connected';
-                    stateEl.style.color = 'var(--text)';
-                    deviceEl.innerText = '';
-                    scanBtn.style.display = 'block';
-                    scanBtn.disabled = data.scanning;
-                    scanBtn.innerText = data.scanning ? 'Scanning...' : 'Scan Devices';
-                    disconnectBtn.style.display = 'none';
-                }
-            });
-        }
-
-        function fetchBtDevices() {
-            fetch('/api/bt/devices').then(r => r.json()).then(list => {
-                const container = document.getElementById('bt-devices');
-                container.innerHTML = '';
-                list.forEach((name, idx) => {
-                    const div = document.createElement('div');
-                    div.className = 'station-item';
-                    div.innerHTML = `
-                        <span>🔈 ${name}</span>
-                        <button class="play-btn" onclick="btConnect(${idx})">Connect</button>
-                    `;
-                    container.appendChild(div);
-                });
-            });
-        }
-
-        function btScan() {
-            fetch('/api/bt/scan', {method:'POST'}).then(() => {
-                fetchBtStatus();
-                // Poll for devices during scan
-                let pollCount = 0;
-                const pollInterval = setInterval(() => {
-                    fetchBtDevices();
-                    fetchBtStatus();
-                    pollCount++;
-                    if (pollCount > 15) clearInterval(pollInterval);
-                }, 2000);
-            });
-        }
-
-        function btConnect(idx) {
-            fetch(`/api/bt/connect?index=${idx}`, {method:'POST'}).then(() => {
-                setTimeout(fetchBtStatus, 1000);
-            });
-        }
-
-        function btDisconnect() {
-            fetch('/api/bt/disconnect', {method:'POST'}).then(() => {
-                fetchBtStatus();
-                document.getElementById('bt-devices').innerHTML = '';
-            });
-        }
-
         // Init
         setInterval(fetchStatus, 3000);
-        setInterval(fetchBtStatus, 5000);
         fetchStatus();
         fetchStations();
-        fetchBtStatus();
-        fetchBtDevices();
+        fetchRotation();
     </script>
 </body>
 </html>
