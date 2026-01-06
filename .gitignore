@@ -1,0 +1,23 @@
+# PlatformIO
+.pio/
+.pioenvs/
+.piolibdeps/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Build
+*.o
+*.a
+*.elf
+*.bin
+*.map
+
+# OS
+.DS_Store
+Thumbs.db
+
