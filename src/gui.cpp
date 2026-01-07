@@ -2,6 +2,7 @@
 #include "config.h"
 #include <TFT_eSPI.h>
 #include <XPT2046_Touchscreen.h>
+#include <WiFi.h>
 
 extern TFT_eSPI tft;
 extern XPT2046_Touchscreen ts;
@@ -153,6 +154,11 @@ String currentIP = "0.0.0.0";
 int listOffset = 0;
 #define LIST_VISIBLE_ITEMS 6
 
+// WiFi signal indicator position (between time and LIST button)
+#define WIFI_X 222
+#define WIFI_Y 220
+int lastWifiLevel = -1;
+
 // Visualizer state
 #define VIS_BARS 24
 #define VIS_HEIGHT 70
@@ -177,11 +183,11 @@ bool isPlaying = false;
 void gui_set_ip(String ip) {
   currentIP = ip;
   if (currentScene == SCENE_MAIN) {
-    // Redraw IP on screen (wider area for full IP)
-    tft.fillRect(45, 218, 130, 20, BG_COLOR);
+    // Redraw IP on screen
+    tft.fillRect(35, 218, 125, 22, BG_COLOR);
     tft.setTextColor(TEXT_MUTED, BG_COLOR);
-    tft.setTextDatum(TL_DATUM);  // Top-left align
-    tft.drawString(currentIP, 45, 223, 1);
+    tft.setTextDatum(BL_DATUM);
+    tft.drawString(currentIP, 35, 238, 2);
   }
 }
 
@@ -191,6 +197,54 @@ void showVolume(int vol) {
   tft.setTextColor(TEXT_PRIMARY, BG_COLOR);
   tft.setTextDatum(MC_DATUM);
   tft.drawString(String(vol), 160, 78, 2);  // Smaller font, lower position
+}
+
+// Draw WiFi signal strength indicator (4 bars like mobile phones)
+void drawWifiSignal(int level) {
+  if (currentScene != SCENE_MAIN) return;
+  if (level == lastWifiLevel) return;  // No change, skip redraw
+  lastWifiLevel = level;
+  
+  // Clear area
+  tft.fillRect(WIFI_X, WIFI_Y, 22, 16, BG_COLOR);
+  
+  // Bar dimensions (smaller, matching info bar style)
+  const int barWidth = 3;
+  const int barGap = 2;
+  const int baseY = WIFI_Y + 14;  // Bottom of bars
+  const int heights[] = {3, 6, 9, 12};  // Heights for 4 bars
+  
+  // Draw 4 bars - unified gray style
+  for (int i = 0; i < 4; i++) {
+    int x = WIFI_X + i * (barWidth + barGap);
+    int h = heights[i];
+    int y = baseY - h;
+    
+    if (i < level) {
+      // Active bar - solid gray (same as other info elements)
+      tft.fillRect(x, y, barWidth, h, TEXT_MUTED);
+    } else {
+      // Inactive bar - dim outline only
+      tft.drawRect(x, y, barWidth, h, TEXT_MUTED & 0x4208);
+    }
+  }
+}
+
+// Convert RSSI to signal level (0-4 bars)
+int rssiToLevel(int rssi) {
+  if (rssi >= -50) return 4;       // Excellent
+  else if (rssi >= -60) return 3;  // Good
+  else if (rssi >= -70) return 2;  // Fair
+  else if (rssi >= -80) return 1;  // Poor
+  else return 0;                    // No signal
+}
+
+// Update WiFi signal display
+void updateWifiSignal() {
+  if (currentScene != SCENE_MAIN) return;
+  int rssi = WiFi.RSSI();
+  int level = rssiToLevel(rssi);
+  drawWifiSignal(level);
 }
 
 void gui_update_volume(int vol) {
@@ -236,18 +290,27 @@ void drawMainScreen() {
   // Bottom bar
   tft.drawFastHLine(0, 215, 320, TEXT_MUTED);
 
-  // Bottom info: [Temp] [IP] [Time] [LIST]
+  // Bottom info bar - unified style: [Temp] [IP] [Time] [WiFi] [LIST]
+  // All elements use TEXT_MUTED color and font 2 for better readability
   tft.setTextColor(TEXT_MUTED, BG_COLOR);
-  tft.setTextDatum(BL_DATUM);
+  
+  // Temperature (left)
   if (currentTemp != 0) {
-    tft.drawString(String(currentTemp, 0) + "C", 5, 235, 1);  // Smaller font for temp
+    tft.setTextDatum(BL_DATUM);
+    tft.drawString(String(currentTemp, 0) + "C", 3, 238, 2);
   }
-  tft.setTextDatum(TL_DATUM);
-  tft.drawString(currentIP, 45, 223, 1);
+  
+  // IP address
+  tft.setTextDatum(BL_DATUM);
+  tft.drawString(currentIP, 35, 238, 2);
+  
+  // WiFi signal indicator (before LIST button)
+  lastWifiLevel = -1;  // Force redraw
+  updateWifiSignal();
 
   // LIST button (bottom bar, right side)
-  tft.drawRect(BTN_LIST_X, BTN_LIST_Y, BTN_LIST_W, BTN_LIST_H, TEXT_DIM);
-  tft.setTextColor(TEXT_DIM, BG_COLOR);
+  tft.drawRect(BTN_LIST_X, BTN_LIST_Y, BTN_LIST_W, BTN_LIST_H, TEXT_MUTED);
+  tft.setTextColor(TEXT_MUTED, BG_COLOR);
   tft.setTextDatum(MC_DATUM);
   tft.drawString("LIST", BTN_LIST_X + BTN_LIST_W/2, BTN_LIST_Y + BTN_LIST_H/2, 1);
 }
@@ -311,10 +374,10 @@ void drawStationList() {
 void gui_update_weather(float temp, int code) {
   currentTemp = temp;
   if (currentScene == SCENE_MAIN) {
-    tft.fillRect(0, 225, 40, 15, BG_COLOR);
+    tft.fillRect(0, 218, 34, 22, BG_COLOR);
     tft.setTextColor(TEXT_MUTED, BG_COLOR);
     tft.setTextDatum(BL_DATUM);
-    tft.drawString(String(temp, 0) + "C", 5, 235, 1);
+    tft.drawString(String(temp, 0) + "C", 3, 238, 2);
   }
 }
 
@@ -526,13 +589,20 @@ void gui_loop() {
     lastTime = millis();
     struct tm timeinfo;
     if (getLocalTime(&timeinfo)) {
-      // Time between IP and LIST button
-      tft.fillRect(180, 220, 50, 18, BG_COLOR);
+      // Time between IP and WiFi indicator - unified style
+      tft.fillRect(165, 218, 52, 22, BG_COLOR);
       tft.setTextColor(TEXT_MUTED, BG_COLOR);
-      tft.setTextDatum(BC_DATUM);
+      tft.setTextDatum(BL_DATUM);
       char timeStr[6];
       strftime(timeStr, 6, "%H:%M", &timeinfo);
-      tft.drawString(timeStr, 205, 235, 2);
+      tft.drawString(timeStr, 165, 238, 2);
     }
+  }
+  
+  // WiFi signal update (every 3 seconds)
+  static unsigned long lastWifi = 0;
+  if (millis() - lastWifi > 3000 && currentScene == SCENE_MAIN) {
+    lastWifi = millis();
+    updateWifiSignal();
   }
 }
