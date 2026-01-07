@@ -296,15 +296,15 @@ void drawMainScreen() {
   currentScene = SCENE_MAIN;
   tft.fillScreen(BG_COLOR);
 
-  // Station Name (top left, leaving space for mute button on right)
-  tft.setTextColor(TEXT_PRIMARY, BG_COLOR);
-  tft.setTextDatum(TL_DATUM);
-  String name = transliterate(currentStationName);
-  if (name.length() > 15) name = name.substring(0, 13) + "..";
-  tft.drawString(name, 5, 8, 4);
-  
-  // Mute button (top right)
+  // Mute button (top right) - draw first so we know the boundary
   drawMuteButton();
+  
+  // Station Name (centered, but limited width to not overlap mute button)
+  tft.setTextColor(TEXT_PRIMARY, BG_COLOR);
+  tft.setTextDatum(TC_DATUM);
+  String name = transliterate(currentStationName);
+  if (name.length() > 14) name = name.substring(0, 12) + "..";
+  tft.drawString(name, 135, 8, 4);  // Slightly left of center
 
   // Song Title
   tft.setTextColor(TEXT_DIM, BG_COLOR);
@@ -432,10 +432,10 @@ void gui_set_station(String name) {
     // Clear only station name area (not mute button)
     tft.fillRect(0, 3, 270, 30, BG_COLOR);
     tft.setTextColor(TEXT_PRIMARY, BG_COLOR);
-    tft.setTextDatum(TL_DATUM);
+    tft.setTextDatum(TC_DATUM);
     String displayName = transliterate(name);
-    if (displayName.length() > 15) displayName = displayName.substring(0, 13) + "..";
-    tft.drawString(displayName, 5, 8, 4);
+    if (displayName.length() > 14) displayName = displayName.substring(0, 12) + "..";
+    tft.drawString(displayName, 135, 8, 4);  // Centered (slightly left)
   }
 }
 
