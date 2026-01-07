@@ -80,7 +80,12 @@ void setup() {
   updateWeather();
   
   if (!stations.empty()) {
-    playStation(0);
+    // Resume last played station, or first if invalid
+    int startIndex = currentStationIndex;
+    if (startIndex < 0 || startIndex >= (int)stations.size()) {
+      startIndex = 0;
+    }
+    playStation(startIndex);
   }
 }
 
@@ -490,6 +495,7 @@ void loadSettings() {
   weatherLat = prefs.getFloat("lat", LATITUDE);
   weatherLon = prefs.getFloat("lon", LONGITUDE);
   screenRotation = prefs.getInt("rotation", 1);
+  currentStationIndex = prefs.getInt("lastStation", 0);
   String stationJson = prefs.getString("stations", "[]");
   prefs.end();
 
@@ -529,6 +535,11 @@ void playStation(int index) {
     currentStationIndex = index;
     audio.connecttohost(stations[index].url.c_str());
     gui_set_station(stations[index].name);
+    
+    // Save last played station
+    prefs.begin("radio", false);
+    prefs.putInt("lastStation", index);
+    prefs.end();
   }
 }
 
