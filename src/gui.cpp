@@ -150,6 +150,17 @@ String currentSongTitle = "";
 float currentTemp = 0.0;
 String currentIP = "0.0.0.0";
 
+// Scrolling song title
+String fullSongTitle = "";      // Full transliterated title
+int scrollPosition = 0;         // Current scroll position
+unsigned long lastScrollTime = 0;
+bool needsScrolling = false;
+#define SONG_MAX_CHARS 30       // Max chars that fit in 320px with font 2
+#define SCROLL_DELAY 250        // Scroll update interval (ms)
+#define SCROLL_PAUSE 2000       // Pause at start/end before scrolling
+#define SONG_Y 38               // Y position for song title
+int scrollPauseCount = 0;       // Counter for pause at edges
+
 // Station list scroll
 int listOffset = 0;
 #define LIST_VISIBLE_ITEMS 6
@@ -175,9 +186,9 @@ bool isPlaying = false;
 #define BTN_LIST_H 20
 
 #define BTN_VOL_UP_X 280
-#define BTN_VOL_UP_Y 65
+#define BTN_VOL_UP_Y 72
 #define BTN_VOL_DN_X 40
-#define BTN_VOL_DN_Y 65
+#define BTN_VOL_DN_Y 72
 #define BTN_VOL_SIZE 40
 
 // Mute button (top right corner, above volume up)
@@ -201,10 +212,10 @@ void gui_set_ip(String ip) {
 
 void showVolume(int vol) {
   if (currentScene != SCENE_MAIN) return;
-  tft.fillRect(140, 68, 40, 20, BG_COLOR);
+  tft.fillRect(140, 62, 40, 20, BG_COLOR);
   tft.setTextColor(TEXT_PRIMARY, BG_COLOR);
   tft.setTextDatum(MC_DATUM);
-  tft.drawString(String(vol), 160, 78, 2);  // Smaller font, lower position
+  tft.drawString(String(vol), 160, 72, 2);  // Centered between volume buttons
 }
 
 // Draw WiFi signal strength indicator (4 bars like mobile phones)
@@ -281,6 +292,29 @@ void drawMuteButton() {
   tft.drawString(text, BTN_MUTE_X, BTN_MUTE_Y, 1);
 }
 
+// Draw song title (with scrolling support)
+void drawSongTitle() {
+  // Clear song title area (full width)
+  tft.fillRect(0, SONG_Y - 2, 320, 20, BG_COLOR);
+  
+  tft.setTextColor(TEXT_DIM, BG_COLOR);
+  tft.setTextDatum(TC_DATUM);
+  
+  String displayText;
+  if (needsScrolling) {
+    // Get substring for scrolling
+    int totalLen = fullSongTitle.length();
+    // Add spaces at the end for smooth loop
+    String scrollText = fullSongTitle + "     " + fullSongTitle;
+    displayText = scrollText.substring(scrollPosition, scrollPosition + SONG_MAX_CHARS);
+  } else {
+    displayText = fullSongTitle;
+  }
+  
+  // Draw centered
+  tft.drawString(displayText, 160, SONG_Y, 2);
+}
+
 void drawVolumeButtons() {
   // Minimal square buttons for volume
   tft.drawRect(BTN_VOL_DN_X - 15, BTN_VOL_DN_Y - 12, 30, 24, TEXT_DIM);
@@ -307,17 +341,18 @@ void drawMainScreen() {
   if (name.length() > 17) name = name.substring(0, 15) + "..";
   tft.drawString(name, 135, 8, 4);  // Center of 0-270 area
 
-  // Song Title
-  tft.setTextColor(TEXT_DIM, BG_COLOR);
-  tft.setTextDatum(TC_DATUM);
-  String song = currentSongTitle.length() > 0 ? transliterate(currentSongTitle) : "---";
-  if (song.length() > 28) song = song.substring(0, 26) + "..";
-  tft.drawString(song, 160, 38, 2);
+  // Song Title - full width with scrolling support
+  fullSongTitle = currentSongTitle.length() > 0 ? transliterate(currentSongTitle) : "---";
+  needsScrolling = (fullSongTitle.length() > SONG_MAX_CHARS);
+  scrollPosition = 0;
+  scrollPauseCount = SCROLL_PAUSE / SCROLL_DELAY; // Pause at start
+  lastScrollTime = millis();
+  drawSongTitle();
 
-  // Volume display (smaller, below song title)
+  // Volume display (centered between volume buttons)
   tft.setTextColor(TEXT_MUTED, BG_COLOR);
   tft.setTextDatum(MC_DATUM);
-  tft.drawString(String(audio.getVolume()), 160, 78, 2);
+  tft.drawString(String(audio.getVolume()), 160, 72, 2);
 
   drawVolumeButtons();
 
@@ -418,12 +453,13 @@ void gui_update_weather(float temp, int code) {
 void gui_update_meta(String title) {
   currentSongTitle = title;
   if (currentScene == SCENE_MAIN) {
-    tft.fillRect(0, 30, 320, 20, BG_COLOR);
-    tft.setTextColor(TEXT_DIM, BG_COLOR);
-    tft.setTextDatum(TC_DATUM);
-    String song = title.length() > 0 ? transliterate(title) : "---";
-    if (song.length() > 28) song = song.substring(0, 26) + "..";
-    tft.drawString(song, 160, 35, 2);
+    // Setup scrolling parameters
+    fullSongTitle = title.length() > 0 ? transliterate(title) : "---";
+    needsScrolling = (fullSongTitle.length() > SONG_MAX_CHARS);
+    scrollPosition = 0;
+    scrollPauseCount = SCROLL_PAUSE / SCROLL_DELAY; // Pause at start
+    lastScrollTime = millis();
+    drawSongTitle();
   }
 }
 
@@ -665,6 +701,24 @@ void gui_loop() {
     if (millis() - lastDraw > 100) {
       lastDraw = millis();
       drawVisualizer();
+    }
+    
+    // Scrolling song title update
+    if (needsScrolling && millis() - lastScrollTime > SCROLL_DELAY) {
+      lastScrollTime = millis();
+      
+      if (scrollPauseCount > 0) {
+        // Pause at start/end
+        scrollPauseCount--;
+      } else {
+        scrollPosition++;
+        int totalLen = fullSongTitle.length() + 5; // 5 spaces separator
+        if (scrollPosition >= totalLen) {
+          scrollPosition = 0;
+          scrollPauseCount = SCROLL_PAUSE / SCROLL_DELAY; // Pause when looping
+        }
+        drawSongTitle();
+      }
     }
   }
 
