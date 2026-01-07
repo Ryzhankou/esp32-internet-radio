@@ -286,10 +286,11 @@ void setupWebServer() {
       DynamicJsonDocument doc(1024);
       deserializeJson(doc, body);
       String url = doc["url"].as<String>();
+      String name = doc["name"].as<String>();
       if (url.length() > 0) {
         currentStationIndex = -1;  // Not from station list
         audio.connecttohost(url.c_str());
-        gui_set_station("Online Radio");
+        gui_set_station(name.length() > 0 ? name : "Online Radio");
         server.send(200, "application/json", "{\"status\":\"ok\"}");
       } else {
         server.send(400, "application/json", "{\"error\":\"No URL\"}");

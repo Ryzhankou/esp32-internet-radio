@@ -171,6 +171,25 @@ const char index_html[] PROGMEM = R"rawliteral(
         .country-select select {
             flex: 1;
         }
+
+        .save-btn { background: #fab387; color: #000; width: auto; padding: 6px 10px; font-size: 0.8rem; }
+        .save-btn.saved { background: #a6e3a1; }
+
+        .toast {
+            position: fixed;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: var(--success);
+            color: #000;
+            padding: 12px 24px;
+            border-radius: 8px;
+            font-weight: bold;
+            opacity: 0;
+            transition: opacity 0.3s;
+            z-index: 1000;
+        }
+        .toast.show { opacity: 1; }
     </style>
 </head>
 <body>
@@ -238,7 +257,7 @@ const char index_html[] PROGMEM = R"rawliteral(
         </div>
 
         <div class="card">
-            <h2>📋 My Stations</h2>
+            <h2>⭐ My Stations (Favorites)</h2>
             <div id="stations" class="station-list"></div>
             
             <h3>Add Manually</h3>
@@ -266,10 +285,26 @@ const char index_html[] PROGMEM = R"rawliteral(
         </div>
     </div>
 
+    <div id="toast" class="toast"></div>
+
     <script>
         // Radio Browser API
         const RB_API = 'https://de1.api.radio-browser.info';
         let currentVolume = 8;
+        let savedStations = []; // Track saved station URLs
+
+        // Toast notification
+        function showToast(message) {
+            const toast = document.getElementById('toast');
+            toast.textContent = message;
+            toast.classList.add('show');
+            setTimeout(() => toast.classList.remove('show'), 2000);
+        }
+
+        // Check if station is already saved
+        function isStationSaved(url) {
+            return savedStations.some(s => s.url === url);
+        }
 
         // Tab switching
         function switchTab(tab) {
@@ -347,6 +382,9 @@ const char index_html[] PROGMEM = R"rawliteral(
                 const codec = st.codec || '';
                 const bitrate = st.bitrate ? st.bitrate + 'kbps' : '';
                 const meta = [country, codec, bitrate].filter(x => x).join(' • ');
+                const isSaved = isStationSaved(url);
+                const escapedName = st.name.replace(/'/g, "\\'").replace(/"/g, '&quot;');
+                const escapedUrl = url.replace(/'/g, "\\'").replace(/"/g, '&quot;');
                 
                 div.innerHTML = `
                     <div class="station-info">
@@ -354,8 +392,8 @@ const char index_html[] PROGMEM = R"rawliteral(
                         <div class="station-meta">${meta}</div>
                     </div>
                     <div class="station-btns">
-                        <button class="play-btn" onclick="playDirectUrl('${url.replace(/'/g, "\\'")}')">▶</button>
-                        <button class="add-btn" onclick="addFromRB('${st.name.replace(/'/g, "\\'")}', '${url.replace(/'/g, "\\'")}')">+</button>
+                        <button class="play-btn" onclick="playDirectUrl('${escapedName}', '${escapedUrl}')">▶</button>
+                        <button class="save-btn ${isSaved ? 'saved' : ''}" onclick="addFromRB('${escapedName}', '${escapedUrl}', this)">${isSaved ? '✓' : '★'}</button>
                     </div>
                 `;
                 container.appendChild(div);
@@ -363,23 +401,31 @@ const char index_html[] PROGMEM = R"rawliteral(
         }
 
         // Play URL directly (without adding to list)
-        function playDirectUrl(url) {
+        function playDirectUrl(name, url) {
             fetch('/api/play-url', {
                 method: 'POST',
                 headers: {'Content-Type': 'application/json'},
-                body: JSON.stringify({url: url})
+                body: JSON.stringify({name: name, url: url})
             }).then(() => fetchStatus());
         }
 
-        // Add station from Radio Browser
-        function addFromRB(name, url) {
+        // Add station from Radio Browser to favorites
+        function addFromRB(name, url, btn) {
+            if (isStationSaved(url)) {
+                showToast('Already in favorites!');
+                return;
+            }
             fetch('/api/add-station', {
                 method: 'POST',
                 headers: {'Content-Type': 'application/json'},
                 body: JSON.stringify({name, url})
             }).then(() => {
                 fetchStations();
-                alert('Station added!');
+                if (btn) {
+                    btn.classList.add('saved');
+                    btn.textContent = '✓';
+                }
+                showToast('★ Saved to favorites!');
             });
         }
 
@@ -403,8 +449,13 @@ const char index_html[] PROGMEM = R"rawliteral(
 
         function fetchStations() {
             fetch('/api/stations').then(r => r.json()).then(list => {
+                savedStations = list; // Update saved stations for duplicate check
                 const container = document.getElementById('stations');
                 container.innerHTML = '';
+                if (list.length === 0) {
+                    container.innerHTML = '<div class="loading">No saved stations. Add from Radio Browser!</div>';
+                    return;
+                }
                 list.forEach((st, idx) => {
                     const div = document.createElement('div');
                     div.className = 'station-item';
