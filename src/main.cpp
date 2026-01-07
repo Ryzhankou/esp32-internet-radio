@@ -113,7 +113,12 @@ void setupAudio() {
 }
 
 void setupWiFi() {
+  // Ensure WiFi credentials are saved persistently
+  WiFi.persistent(true);
+  WiFi.setAutoReconnect(true);
+  
   WiFiManager wm;
+  wm.setWiFiAutoReconnect(true);
 
   // Display Setup Info
   tft.fillScreen(TFT_BLACK);
@@ -220,6 +225,7 @@ void setupWebServer() {
   server.on("/api/status", HTTP_GET, []() {
     DynamicJsonDocument doc(512);
     doc["volume"] = audio.getVolume();
+    doc["muted"] = gui_is_muted();
     doc["rssi"] = WiFi.RSSI();
     doc["currentStation"] =
         (currentStationIndex >= 0 && currentStationIndex < (int)stations.size())
@@ -332,6 +338,9 @@ void setupWebServer() {
     if (server.hasArg("value")) {
       int vol = server.arg("value").toInt();
       vol = constrain(vol, 0, 21);
+      if (gui_is_muted()) {
+        gui_set_mute(false);  // Unmute when changing volume
+      }
       audio.setVolume(vol);
       volume = vol;
       gui_update_volume(vol);  // Update display
@@ -341,6 +350,19 @@ void setupWebServer() {
       server.send(200, "application/json", "{\"status\":\"ok\"}");
     } else {
       server.send(400);
+    }
+  });
+
+  // Mute control
+  server.on("/api/mute", HTTP_POST, []() {
+    if (server.hasArg("value")) {
+      bool mute = server.arg("value") == "true" || server.arg("value") == "1";
+      gui_set_mute(mute);
+      server.send(200, "application/json", "{\"status\":\"ok\"}");
+    } else {
+      // Toggle mute
+      gui_toggle_mute();
+      server.send(200, "application/json", "{\"status\":\"ok\"}");
     }
   });
 
