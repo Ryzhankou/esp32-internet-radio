@@ -1,96 +1,166 @@
 # ESP32 Internet Radio
 
-Интернет-радио на ESP32 с тачскрин дисплеем (CYD - Cheap Yellow Display) и поддержкой Bluetooth колонок.
+A feature-rich internet radio player built on ESP32 with a touchscreen display (CYD - Cheap Yellow Display).
 
-![ESP32 Radio](https://img.shields.io/badge/ESP32-Radio-blue)
+![ESP32 Radio](https://img.shields.io/badge/ESP32-Internet_Radio-blue)
 ![PlatformIO](https://img.shields.io/badge/PlatformIO-Build-orange)
+![License](https://img.shields.io/badge/License-MIT-green)
 
-## Возможности
+## Features
 
-- 🎵 Воспроизведение интернет-радио станций
-- 📺 Тачскрин интерфейс с визуализатором
-- 🔊 Поддержка Bluetooth колонок (A2DP Source)
-- 🌐 Веб-интерфейс для управления
-- 🌡️ Отображение погоды
-- ⏰ Отображение времени
-- 💾 Сохранение станций в памяти
+- 🎵 **Internet Radio Streaming** - Play thousands of online radio stations
+- 📻 **Radio Browser Integration** - Search and discover stations from [Radio Browser](https://www.radio-browser.info/) database
+- 📺 **Touch Interface** - Intuitive touchscreen UI with animated audio visualizer
+- 🌐 **Web Interface** - Full control via responsive web UI from any device
+- 🔇 **Mute Control** - Quick mute/unmute from device or web interface
+- 📜 **Scrolling Titles** - Long song titles scroll automatically (marquee effect)
+- 🌡️ **Weather Display** - Current temperature from Open-Meteo API
+- ⏰ **Time Display** - Synchronized time via NTP
+- 📶 **WiFi Signal Indicator** - Visual signal strength display
+- 💾 **Persistent Storage** - Saved stations and settings survive reboots
+- 🔄 **Screen Rotation** - Configurable display orientation
 
-## Оборудование
+## Hardware
 
 - **ESP32-2432S028R** (Cheap Yellow Display / CYD)
-  - ESP32-WROOM-32
-  - 2.8" TFT дисплей 320x240 (ST7789)
-  - Резистивный тачскрин (XPT2046)
-  - Встроенный DAC (GPIO25/26)
+  - ESP32-WROOM-32 module
+  - 2.8" TFT display 320x240 (ILI9341/ST7789)
+  - Resistive touchscreen (XPT2046)
+  - Built-in DAC (GPIO25/26)
+  - Built-in speaker amplifier
 
-## Подключение
+## Screenshots
 
-Проект использует встроенный DAC ESP32 для вывода звука. Для лучшего качества рекомендуется внешний I2S DAC (PCM5102, MAX98357A).
+### Device Interface
+- Station name and scrolling song title
+- Animated audio visualizer
+- Volume controls with mute button
+- Bottom info bar: Temperature, IP, Time, WiFi signal
 
-## Сборка
+### Web Interface
+- Station management (add/edit/delete)
+- Radio Browser search (by name, country, popularity)
+- Volume and rotation controls
+- Save favorite stations
 
-### Требования
-- [PlatformIO](https://platformio.org/)
-- ESP32 board
+## Installation
 
-### Компиляция
+### Requirements
+- [PlatformIO](https://platformio.org/) (VSCode extension or CLI)
+- USB cable for flashing
+
+### Build & Upload
+
 ```bash
+# Clone the repository
+git clone https://github.com/Ryzhankou/esp32-internet-radio.git
+cd esp32-internet-radio
+
+# Build the project
 pio run
-```
 
-### Загрузка
-```bash
+# Upload to device
 pio run --target upload
+
+# Monitor serial output (optional)
+pio device monitor --baud 115200
 ```
 
-## Веб-интерфейс
+## First Setup
 
-После подключения к WiFi, откройте IP-адрес устройства в браузере для доступа к веб-интерфейсу:
+1. **WiFi Configuration**: On first boot, the device creates an access point named `RadioSetup`. Connect to it and configure your WiFi credentials.
 
-- Управление станциями (добавить/удалить/воспроизвести)
-- Подключение Bluetooth колонок
-- Настройки погоды (координаты)
+2. **Access Web Interface**: After connecting to WiFi, the device displays its IP address on screen. Open this IP in your browser.
+
+3. **Add Stations**: Use the web interface to search Radio Browser or manually add station URLs.
+
+## Web Interface
+
+Access the web interface by opening the device's IP address in any browser:
+
+- **My Stations** - Manage your saved radio stations
+- **Radio Browser** - Search millions of stations by name, country, or popularity
+- **Audio Settings** - Volume control and mute
+- **Display Settings** - Screen rotation
+- **Weather Settings** - Set coordinates for local weather
 
 ## API Endpoints
 
-| Endpoint | Method | Описание |
-|----------|--------|----------|
-| `/api/status` | GET | Статус устройства |
-| `/api/stations` | GET | Список станций |
-| `/api/add-station` | POST | Добавить станцию |
-| `/api/play?index=N` | POST | Воспроизвести станцию |
-| `/api/delete-station?index=N` | POST | Удалить станцию |
-| `/api/bt/status` | GET | Статус Bluetooth |
-| `/api/bt/devices` | GET | Найденные BT устройства |
-| `/api/bt/scan` | POST | Сканировать BT устройства |
-| `/api/bt/connect?index=N` | POST | Подключиться к BT |
-| `/api/bt/disconnect` | POST | Отключить BT |
+| Endpoint | Method | Description |
+|----------|--------|-------------|
+| `/api/status` | GET | Device status (current station, volume, mute state) |
+| `/api/stations` | GET | List of saved stations |
+| `/api/add-station` | POST | Add new station `{name, url}` |
+| `/api/play?index=N` | POST | Play station by index |
+| `/api/play-url` | POST | Play URL directly `{url}` |
+| `/api/delete-station?index=N` | POST | Delete station |
+| `/api/volume` | POST | Set volume `{volume: 0-21}` |
+| `/api/mute` | POST | Toggle mute state |
+| `/api/set-rotation` | POST | Set screen rotation `{rotation: 0-3}` |
+| `/api/save-config` | POST | Save weather coordinates `{lat, lon}` |
 
-## Структура проекта
+## Project Structure
 
 ```
 internet_radio/
 ├── src/
-│   ├── main.cpp      # Основной код
-│   ├── gui.cpp       # Графический интерфейс
-│   ├── gui.h
-│   ├── web_server.h  # Веб-сервер и HTML
-│   └── config.h      # Конфигурация
-├── platformio.ini    # Настройки PlatformIO
-└── README.md
+│   ├── main.cpp        # Main application logic
+│   ├── gui.cpp         # Graphics and touch handling
+│   ├── gui.h           # GUI function declarations
+│   ├── web_server.h    # Web server and HTML/CSS/JS
+│   └── config.h        # Pin definitions and constants
+├── platformio.ini      # PlatformIO configuration
+├── LICENSE             # MIT License
+└── README.md           # This file
 ```
 
-## Библиотеки
+## Libraries Used
 
-- [TFT_eSPI](https://github.com/Bodmer/TFT_eSPI) - драйвер дисплея
-- [ESP32-audioI2S](https://github.com/schreibfaul1/ESP32-audioI2S) - аудио
-- [ESP32-A2DP](https://github.com/pschatzmann/ESP32-A2DP) - Bluetooth A2DP
-- [WiFiManager](https://github.com/tzapu/WiFiManager) - настройка WiFi
-- [ArduinoJson](https://github.com/bblanchon/ArduinoJson) - JSON
+- [TFT_eSPI](https://github.com/Bodmer/TFT_eSPI) - TFT display driver
+- [ESP32-audioI2S](https://github.com/schreibfaul1/ESP32-audioI2S) - Audio streaming
+- [WiFiManager](https://github.com/tzapu/WiFiManager) - WiFi configuration portal
+- [ArduinoJson](https://github.com/bblanchon/ArduinoJson) - JSON parsing
+- [XPT2046_Touchscreen](https://github.com/PaulStoffregen/XPT2046_Touchscreen) - Touch input
 
-## Лицензия
+## External Services
 
-MIT License
+- **[Radio Browser](https://www.radio-browser.info/)** - Free community database of internet radio stations
+- **[Open-Meteo](https://open-meteo.com/)** - Free weather API
 
+## Troubleshooting
 
+### WiFi not connecting
+- The device stores WiFi credentials in NVS. If connection fails, it will start the configuration portal.
+- To force reset WiFi settings, erase the flash: `pio run --target erase`
 
+### No sound
+- Check volume level (not muted)
+- Verify the station URL is valid and streaming
+- Some stations may be geo-restricted
+
+### Display issues
+- Try different rotation settings via web interface
+- Check TFT_eSPI configuration in `platformio.ini`
+
+## Contributing
+
+Contributions are welcome! Please feel free to submit issues and pull requests.
+
+## License
+
+This project is free and open-source software released under the **MIT License**.
+
+See the [LICENSE](LICENSE) file for full license text.
+
+You are free to:
+- Use this software for any purpose
+- Modify and distribute the code
+- Use it in commercial projects
+
+## Author
+
+Created by [Ryzhankou](https://github.com/Ryzhankou)
+
+---
+
+⭐ If you find this project useful, please consider giving it a star on GitHub!
