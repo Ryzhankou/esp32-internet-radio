@@ -225,6 +225,7 @@ void setupWebServer() {
         (currentStationIndex >= 0 && currentStationIndex < (int)stations.size())
             ? stations[currentStationIndex].name
             : "Stopped";
+    doc["currentIndex"] = currentStationIndex;
     String response;
     serializeJson(doc, response);
     server.send(200, "application/json", response);
@@ -274,6 +275,27 @@ void setupWebServer() {
         saveStations();
       }
       server.send(200, "application/json", "{\"status\":\"ok\"}");
+    } else {
+      server.send(400);
+    }
+  });
+
+  // Play URL directly (for Radio Browser integration)
+  server.on("/api/play-url", HTTP_POST, []() {
+    if (server.hasArg("plain")) {
+      String body = server.arg("plain");
+      DynamicJsonDocument doc(1024);
+      deserializeJson(doc, body);
+      String url = doc["url"].as<String>();
+      String name = doc["name"].as<String>();
+      if (url.length() > 0) {
+        currentStationIndex = -1;  // Not from station list
+        audio.connecttohost(url.c_str());
+        gui_set_station(name.length() > 0 ? name : "Online Radio");
+        server.send(200, "application/json", "{\"status\":\"ok\"}");
+      } else {
+        server.send(400, "application/json", "{\"error\":\"No URL\"}");
+      }
     } else {
       server.send(400);
     }

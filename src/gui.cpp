@@ -11,6 +11,122 @@ extern std::vector<struct Station> stations;
 #include "Audio.h"
 extern Audio audio;
 
+// Transliteration table for Cyrillic UTF-8 to Latin
+String transliterate(const String& input) {
+  String result = "";
+  const uint8_t* str = (const uint8_t*)input.c_str();
+  size_t len = input.length();
+  
+  for (size_t i = 0; i < len; ) {
+    uint8_t c = str[i];
+    
+    // ASCII character
+    if (c < 0x80) {
+      result += (char)c;
+      i++;
+      continue;
+    }
+    
+    // UTF-8 2-byte sequence (Cyrillic is 0xD0-0xD1 range)
+    if (i + 1 < len && (c == 0xD0 || c == 0xD1)) {
+      uint8_t c2 = str[i + 1];
+      uint16_t code = (c << 8) | c2;
+      
+      // Cyrillic uppercase (А-Я) and lowercase (а-я)
+      switch (code) {
+        // Uppercase
+        case 0xD090: result += "A"; break;   // А
+        case 0xD091: result += "B"; break;   // Б
+        case 0xD092: result += "V"; break;   // В
+        case 0xD093: result += "G"; break;   // Г
+        case 0xD094: result += "D"; break;   // Д
+        case 0xD095: result += "E"; break;   // Е
+        case 0xD081: result += "Yo"; break;  // Ё
+        case 0xD096: result += "Zh"; break;  // Ж
+        case 0xD097: result += "Z"; break;   // З
+        case 0xD098: result += "I"; break;   // И
+        case 0xD099: result += "Y"; break;   // Й
+        case 0xD09A: result += "K"; break;   // К
+        case 0xD09B: result += "L"; break;   // Л
+        case 0xD09C: result += "M"; break;   // М
+        case 0xD09D: result += "N"; break;   // Н
+        case 0xD09E: result += "O"; break;   // О
+        case 0xD09F: result += "P"; break;   // П
+        case 0xD0A0: result += "R"; break;   // Р
+        case 0xD0A1: result += "S"; break;   // С
+        case 0xD0A2: result += "T"; break;   // Т
+        case 0xD0A3: result += "U"; break;   // У
+        case 0xD0A4: result += "F"; break;   // Ф
+        case 0xD0A5: result += "Kh"; break;  // Х
+        case 0xD0A6: result += "Ts"; break;  // Ц
+        case 0xD0A7: result += "Ch"; break;  // Ч
+        case 0xD0A8: result += "Sh"; break;  // Ш
+        case 0xD0A9: result += "Sch"; break; // Щ
+        case 0xD0AA: result += ""; break;    // Ъ
+        case 0xD0AB: result += "Y"; break;   // Ы
+        case 0xD0AC: result += ""; break;    // Ь
+        case 0xD0AD: result += "E"; break;   // Э
+        case 0xD0AE: result += "Yu"; break;  // Ю
+        case 0xD0AF: result += "Ya"; break;  // Я
+        // Lowercase
+        case 0xD0B0: result += "a"; break;   // а
+        case 0xD0B1: result += "b"; break;   // б
+        case 0xD0B2: result += "v"; break;   // в
+        case 0xD0B3: result += "g"; break;   // г
+        case 0xD0B4: result += "d"; break;   // д
+        case 0xD0B5: result += "e"; break;   // е
+        case 0xD191: result += "yo"; break;  // ё
+        case 0xD0B6: result += "zh"; break;  // ж
+        case 0xD0B7: result += "z"; break;   // з
+        case 0xD0B8: result += "i"; break;   // и
+        case 0xD0B9: result += "y"; break;   // й
+        case 0xD0BA: result += "k"; break;   // к
+        case 0xD0BB: result += "l"; break;   // л
+        case 0xD0BC: result += "m"; break;   // м
+        case 0xD0BD: result += "n"; break;   // н
+        case 0xD0BE: result += "o"; break;   // о
+        case 0xD0BF: result += "p"; break;   // п
+        case 0xD180: result += "r"; break;   // р
+        case 0xD181: result += "s"; break;   // с
+        case 0xD182: result += "t"; break;   // т
+        case 0xD183: result += "u"; break;   // у
+        case 0xD184: result += "f"; break;   // ф
+        case 0xD185: result += "kh"; break;  // х
+        case 0xD186: result += "ts"; break;  // ц
+        case 0xD187: result += "ch"; break;  // ч
+        case 0xD188: result += "sh"; break;  // ш
+        case 0xD189: result += "sch"; break; // щ
+        case 0xD18A: result += ""; break;    // ъ
+        case 0xD18B: result += "y"; break;   // ы
+        case 0xD18C: result += ""; break;    // ь
+        case 0xD18D: result += "e"; break;   // э
+        case 0xD18E: result += "yu"; break;  // ю
+        case 0xD18F: result += "ya"; break;  // я
+        // Ukrainian specific
+        case 0xD086: result += "I"; break;   // І
+        case 0xD196: result += "i"; break;   // і
+        case 0xD087: result += "Yi"; break;  // Ї
+        case 0xD197: result += "yi"; break;  // ї
+        case 0xD084: result += "Ye"; break;  // Є
+        case 0xD194: result += "ye"; break;  // є
+        case 0xD290: result += "G"; break;   // Ґ
+        case 0xD291: result += "g"; break;   // ґ
+        default: result += "?"; break;
+      }
+      i += 2;
+      continue;
+    }
+    
+    // Skip unknown multi-byte sequences
+    if ((c & 0xE0) == 0xC0) { i += 2; result += "?"; }
+    else if ((c & 0xF0) == 0xE0) { i += 3; result += "?"; }
+    else if ((c & 0xF8) == 0xF0) { i += 4; result += "?"; }
+    else { i++; result += "?"; }
+  }
+  
+  return result;
+}
+
 // Color Palette - Minimal Dark Theme
 #define BG_COLOR      TFT_BLACK
 #define TEXT_PRIMARY  0xFFFF  // White
@@ -32,6 +148,10 @@ String currentStationName = "No Station";
 String currentSongTitle = "";
 float currentTemp = 0.0;
 String currentIP = "0.0.0.0";
+
+// Station list scroll
+int listOffset = 0;
+#define LIST_VISIBLE_ITEMS 6
 
 // Visualizer state
 #define VIS_BARS 24
@@ -95,14 +215,14 @@ void drawMainScreen() {
   // Station Name (top)
   tft.setTextColor(TEXT_PRIMARY, BG_COLOR);
   tft.setTextDatum(TC_DATUM);
-  String name = currentStationName;
+  String name = transliterate(currentStationName);
   if (name.length() > 18) name = name.substring(0, 16) + "..";
   tft.drawString(name, 160, 8, 4);
 
   // Song Title
   tft.setTextColor(TEXT_DIM, BG_COLOR);
   tft.setTextDatum(TC_DATUM);
-  String song = currentSongTitle.length() > 0 ? currentSongTitle : "---";
+  String song = currentSongTitle.length() > 0 ? transliterate(currentSongTitle) : "---";
   if (song.length() > 28) song = song.substring(0, 26) + "..";
   tft.drawString(song, 160, 38, 2);
 
@@ -136,33 +256,56 @@ void drawStationList() {
   currentScene = SCENE_LIST;
   tft.fillScreen(BG_COLOR);
   
+  // Ensure offset is valid
+  int maxOffset = max(0, (int)stations.size() - LIST_VISIBLE_ITEMS);
+  if (listOffset > maxOffset) listOffset = maxOffset;
+  if (listOffset < 0) listOffset = 0;
+  
+  // Header
   tft.setTextColor(TEXT_PRIMARY, BG_COLOR);
   tft.setTextDatum(TC_DATUM);
   tft.drawString("STATIONS", 160, 8, 4);
   tft.drawFastHLine(40, 35, 240, TEXT_MUTED);
+  
+  // Show station count
+  tft.setTextColor(TEXT_MUTED, BG_COLOR);
+  tft.setTextDatum(TR_DATUM);
+  String countStr = String(listOffset + 1) + "-" + String(min(listOffset + LIST_VISIBLE_ITEMS, (int)stations.size())) + "/" + String(stations.size());
+  tft.drawString(countStr, 310, 10, 1);
 
+  // Station list
   int y = 48;
-  for (size_t i = 0; i < stations.size(); i++) {
-    if (y > 175) break;
-    
+  for (int i = listOffset; i < min(listOffset + LIST_VISIBLE_ITEMS, (int)stations.size()); i++) {
     tft.setTextDatum(TL_DATUM);
-    if ((int)i == currentStationIndex) {
+    if (i == currentStationIndex) {
       tft.setTextColor(TEXT_PRIMARY, BG_COLOR);
       tft.fillRect(8, y, 3, 16, TEXT_PRIMARY);
     } else {
       tft.setTextColor(TEXT_DIM, BG_COLOR);
     }
     
-    String name = stations[i].name;
-    if (name.length() > 26) name = name.substring(0, 24) + "..";
+    String name = transliterate(stations[i].name);
+    if (name.length() > 24) name = name.substring(0, 22) + "..";
     tft.drawString(name, 18, y, 2);
     y += 22;
   }
 
-  tft.drawRect(250, 195, 60, 35, TEXT_DIM);
+  // Right side controls (stacked vertically)
+  // UP button (top right)
+  if (listOffset > 0) {
+    tft.fillTriangle(295, 60, 280, 80, 310, 80, TEXT_DIM);  // Up arrow
+  }
+  
+  // DOWN button (middle right)  
+  if (listOffset + LIST_VISIBLE_ITEMS < (int)stations.size()) {
+    tft.fillTriangle(295, 170, 280, 150, 310, 150, TEXT_DIM);  // Down arrow
+  }
+
+  // BACK button (bottom right)
+  tft.drawRect(250, 200, 60, 30, TEXT_DIM);
   tft.setTextColor(TEXT_DIM, BG_COLOR);
   tft.setTextDatum(MC_DATUM);
-  tft.drawString("BACK", 280, 212, 2);
+  tft.drawString("BACK", 280, 215, 2);
 }
 
 void gui_update_weather(float temp, int code) {
@@ -181,7 +324,7 @@ void gui_update_meta(String title) {
     tft.fillRect(0, 30, 320, 20, BG_COLOR);
     tft.setTextColor(TEXT_DIM, BG_COLOR);
     tft.setTextDatum(TC_DATUM);
-    String song = title.length() > 0 ? title : "---";
+    String song = title.length() > 0 ? transliterate(title) : "---";
     if (song.length() > 28) song = song.substring(0, 26) + "..";
     tft.drawString(song, 160, 35, 2);
   }
@@ -193,8 +336,9 @@ void gui_set_station(String name) {
     tft.fillRect(0, 3, 320, 30, BG_COLOR);
     tft.setTextColor(TEXT_PRIMARY, BG_COLOR);
     tft.setTextDatum(TC_DATUM);
-    if (name.length() > 18) name = name.substring(0, 16) + "..";
-    tft.drawString(name, 160, 8, 4);
+    String displayName = transliterate(name);
+    if (displayName.length() > 18) displayName = displayName.substring(0, 16) + "..";
+    tft.drawString(displayName, 160, 8, 4);
   }
 }
 
@@ -322,12 +466,33 @@ void handleTouch() {
       }
     }
   } else if (currentScene == SCENE_LIST) {
-    if (x > 240 && y > 180) {
+    // BACK button (bottom right)
+    if (x >= 250 && x <= 310 && y >= 200 && y <= 230) {
+      listOffset = 0;  // Reset scroll when leaving
       drawMainScreen();
-    } else if (y >= 48 && y < 200) {
-      int idx = (y - 48) / 22;
-      if (idx >= 0 && idx < (int)stations.size()) {
-        playStation(idx);
+    }
+    // UP arrow (top right)
+    else if (x >= 275 && x <= 315 && y >= 50 && y <= 90 && listOffset > 0) {
+      listOffset -= LIST_VISIBLE_ITEMS;
+      if (listOffset < 0) listOffset = 0;
+      drawStationList();
+    }
+    // DOWN arrow (middle right)
+    else if (x >= 275 && x <= 315 && y >= 140 && y <= 180) {
+      int maxOffset = max(0, (int)stations.size() - LIST_VISIBLE_ITEMS);
+      if (listOffset < maxOffset) {
+        listOffset += LIST_VISIBLE_ITEMS;
+        if (listOffset > maxOffset) listOffset = maxOffset;
+        drawStationList();
+      }
+    }
+    // Station selection
+    else if (y >= 48 && y < 180 && x < 270) {
+      int visibleIdx = (y - 48) / 22;
+      int actualIdx = listOffset + visibleIdx;
+      if (actualIdx >= 0 && actualIdx < (int)stations.size()) {
+        playStation(actualIdx);
+        listOffset = 0;  // Reset scroll
         drawMainScreen();
       }
     }
