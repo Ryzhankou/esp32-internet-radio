@@ -14,8 +14,9 @@ A feature-rich internet radio player built on ESP32 with a touchscreen display (
 - 🌐 **Web Interface** - Full control via responsive web UI from any device
 - 🔇 **Mute Control** - Quick mute/unmute from device or web interface
 - 📜 **Scrolling Titles** - Long song titles scroll automatically (marquee effect)
-- 🌡️ **Weather Display** - Current temperature from Open-Meteo API
-- ⏰ **Time Display** - Synchronized time via NTP
+- 🌡️ **Weather Display** - Current temperature auto-detected by IP location
+- ⏰ **Time Display** - Synchronized time via NTP with auto-detected timezone
+- 📍 **Auto Location** - City, country, and coordinates detected by IP
 - 📶 **WiFi Signal Indicator** - Visual signal strength display
 - 💾 **Persistent Storage** - Saved stations and settings survive reboots
 - 🔄 **Screen Rotation** - Configurable display orientation
@@ -82,7 +83,7 @@ Access the web interface by opening the device's IP address in any browser:
 - **Radio Browser** - Search millions of stations by name, country, or popularity
 - **Audio Settings** - Volume control and mute
 - **Display Settings** - Screen rotation
-- **Weather Settings** - Set coordinates for local weather
+- **Weather & Location** - Auto-detected city/country, manual coordinate override
 
 ## API Endpoints
 
@@ -126,6 +127,7 @@ internet_radio/
 
 - **[Radio Browser](https://www.radio-browser.info/)** - Free community database of internet radio stations
 - **[Open-Meteo](https://open-meteo.com/)** - Free weather API
+- **[ip-api.com](http://ip-api.com/)** - Free IP geolocation (city, country, coordinates, timezone)
 
 ## Troubleshooting
 
