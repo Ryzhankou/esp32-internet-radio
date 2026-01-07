@@ -155,8 +155,8 @@ int listOffset = 0;
 #define LIST_VISIBLE_ITEMS 6
 
 // WiFi signal indicator position (between time and LIST button)
-#define WIFI_X 220
-#define WIFI_Y 222
+#define WIFI_X 222
+#define WIFI_Y 220
 int lastWifiLevel = -1;
 
 // Visualizer state
@@ -184,10 +184,10 @@ void gui_set_ip(String ip) {
   currentIP = ip;
   if (currentScene == SCENE_MAIN) {
     // Redraw IP on screen
-    tft.fillRect(40, 220, 120, 20, BG_COLOR);
+    tft.fillRect(35, 218, 125, 22, BG_COLOR);
     tft.setTextColor(TEXT_MUTED, BG_COLOR);
     tft.setTextDatum(BL_DATUM);
-    tft.drawString(currentIP, 40, 236, 1);
+    tft.drawString(currentIP, 35, 238, 2);
   }
 }
 
@@ -291,18 +291,18 @@ void drawMainScreen() {
   tft.drawFastHLine(0, 215, 320, TEXT_MUTED);
 
   // Bottom info bar - unified style: [Temp] [IP] [Time] [WiFi] [LIST]
-  // All elements use TEXT_MUTED color and consistent Y positioning
+  // All elements use TEXT_MUTED color and font 2 for better readability
   tft.setTextColor(TEXT_MUTED, BG_COLOR);
   
   // Temperature (left)
   if (currentTemp != 0) {
     tft.setTextDatum(BL_DATUM);
-    tft.drawString(String(currentTemp, 0) + "C", 5, 236, 1);
+    tft.drawString(String(currentTemp, 0) + "C", 3, 238, 2);
   }
   
   // IP address
   tft.setTextDatum(BL_DATUM);
-  tft.drawString(currentIP, 40, 236, 1);
+  tft.drawString(currentIP, 35, 238, 2);
   
   // WiFi signal indicator (before LIST button)
   lastWifiLevel = -1;  // Force redraw
@@ -374,10 +374,10 @@ void drawStationList() {
 void gui_update_weather(float temp, int code) {
   currentTemp = temp;
   if (currentScene == SCENE_MAIN) {
-    tft.fillRect(0, 220, 38, 20, BG_COLOR);
+    tft.fillRect(0, 218, 34, 22, BG_COLOR);
     tft.setTextColor(TEXT_MUTED, BG_COLOR);
     tft.setTextDatum(BL_DATUM);
-    tft.drawString(String(temp, 0) + "C", 5, 236, 1);
+    tft.drawString(String(temp, 0) + "C", 3, 238, 2);
   }
 }
 
@@ -590,12 +590,12 @@ void gui_loop() {
     struct tm timeinfo;
     if (getLocalTime(&timeinfo)) {
       // Time between IP and WiFi indicator - unified style
-      tft.fillRect(165, 220, 50, 20, BG_COLOR);
+      tft.fillRect(165, 218, 52, 22, BG_COLOR);
       tft.setTextColor(TEXT_MUTED, BG_COLOR);
       tft.setTextDatum(BL_DATUM);
       char timeStr[6];
       strftime(timeStr, 6, "%H:%M", &timeinfo);
-      tft.drawString(timeStr, 165, 236, 1);
+      tft.drawString(timeStr, 165, 238, 2);
     }
   }
   
