@@ -101,7 +101,8 @@ const char index_html[] PROGMEM = R"rawliteral(
             justify-content: space-between;
             align-items: center;
         }
-        .station-item.active { border: 1px solid var(--success); }
+        .station-item.active { border: 2px solid var(--success); background: rgba(166, 227, 161, 0.1); }
+        .station-item.active .station-name { color: var(--success); }
         .station-info { flex: 1; min-width: 0; }
         .station-name { font-weight: bold; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         .station-meta { font-size: 0.8rem; color: #888; margin-top: 4px; }
@@ -292,6 +293,7 @@ const char index_html[] PROGMEM = R"rawliteral(
         const RB_API = 'https://de1.api.radio-browser.info';
         let currentVolume = 8;
         let savedStations = []; // Track saved station URLs
+        let currentPlayingIndex = -1; // Track currently playing station
 
         // Toast notification
         function showToast(message) {
@@ -444,6 +446,22 @@ const char index_html[] PROGMEM = R"rawliteral(
                 currentVolume = data.volume;
                 document.getElementById('vol-display').innerText = data.volume;
                 document.getElementById('vol-slider').value = data.volume;
+                
+                // Update active station highlight
+                if (currentPlayingIndex !== data.currentIndex) {
+                    currentPlayingIndex = data.currentIndex;
+                    updateStationHighlight();
+                }
+            });
+        }
+        
+        function updateStationHighlight() {
+            document.querySelectorAll('#stations .station-item').forEach((item, idx) => {
+                if (idx === currentPlayingIndex) {
+                    item.classList.add('active');
+                } else {
+                    item.classList.remove('active');
+                }
             });
         }
 
@@ -458,7 +476,7 @@ const char index_html[] PROGMEM = R"rawliteral(
                 }
                 list.forEach((st, idx) => {
                     const div = document.createElement('div');
-                    div.className = 'station-item';
+                    div.className = 'station-item' + (idx === currentPlayingIndex ? ' active' : '');
                     div.innerHTML = `
                         <div class="station-info">
                             <div class="station-name">${st.name}</div>

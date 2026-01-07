@@ -225,6 +225,7 @@ void setupWebServer() {
         (currentStationIndex >= 0 && currentStationIndex < (int)stations.size())
             ? stations[currentStationIndex].name
             : "Stopped";
+    doc["currentIndex"] = currentStationIndex;
     String response;
     serializeJson(doc, response);
     server.send(200, "application/json", response);
