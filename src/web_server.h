@@ -283,10 +283,12 @@ const char index_html[] PROGMEM = R"rawliteral(
         </div>
 
         <div class="card">
-            <h2>🌤️ Weather Settings</h2>
+            <h2>🌤️ Weather & Location</h2>
+            <p id="location-info" style="color: var(--success); margin-bottom: 12px;">📍 Detecting location...</p>
             <input type="number" id="lat" placeholder="Latitude (e.g. 52.52)" step="0.01">
             <input type="number" id="lon" placeholder="Longitude (e.g. 13.41)" step="0.01">
-            <button onclick="saveConfig()">Save Settings</button>
+            <button onclick="saveConfig()">Save Coordinates</button>
+            <p style="font-size: 0.85em; color: #888; margin-top: 8px;">Location is auto-detected by IP. Override above if needed.</p>
         </div>
     </div>
 
@@ -461,6 +463,15 @@ const char index_html[] PROGMEM = R"rawliteral(
                 if (currentPlayingIndex !== data.currentIndex) {
                     currentPlayingIndex = data.currentIndex;
                     updateStationHighlight();
+                }
+                
+                // Update location info
+                if (data.city && data.country) {
+                    document.getElementById('location-info').innerText = `📍 ${data.city}, ${data.country}`;
+                }
+                if (data.lat && data.lon) {
+                    document.getElementById('lat').placeholder = `Latitude (current: ${data.lat.toFixed(2)})`;
+                    document.getElementById('lon').placeholder = `Longitude (current: ${data.lon.toFixed(2)})`;
                 }
             });
         }

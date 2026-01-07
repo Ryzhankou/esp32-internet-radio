@@ -29,6 +29,9 @@ float weatherLat = LATITUDE;
 float weatherLon = LONGITUDE;
 int volume = 8;  // Lower default volume reduces DAC noise
 int screenRotation = 1;  // Default rotation (landscape)
+String detectedCity = "";
+String detectedCountry = "";
+String detectedTimezone = "";
 
 // Function Prototypes
 void setupDisplay();
@@ -39,6 +42,7 @@ void loadSettings();
 void saveStations();
 void playStation(int index);
 void updateWeather();
+void detectLocation();
 
 void setup() {
   Serial.begin(115200);
@@ -53,20 +57,26 @@ void setup() {
   // 3. WiFi
   setupWiFi();
 
-  // 4. Network Services
+  // 4. Network Services - detect location by IP
+  detectLocation();
+  
+  // Configure NTP with detected timezone or default
   configTime(0, 0, "pool.ntp.org", "time.nist.gov");
-  // Poland timezone: CET (UTC+1 winter) / CEST (UTC+2 summer)
-  // POSIX format with automatic DST switching
-  setenv("TZ", "CET-1CEST,M3.5.0,M10.5.0/3", 1);
+  if (detectedTimezone.length() > 0) {
+    setenv("TZ", detectedTimezone.c_str(), 1);
+  } else {
+    // Default: CET (UTC+1 winter) / CEST (UTC+2 summer)
+    setenv("TZ", "CET-1CEST,M3.5.0,M10.5.0/3", 1);
+  }
   tzset();
   
   setupWebServer();
   
-  // 4. Draw main UI after everything is ready
+  // 5. Draw main UI after everything is ready
   gui_setup();
   gui_set_ip(WiFi.localIP().toString());
   
-  // 5. Start playing & fetch weather
+  // 6. Start playing & fetch weather
   updateWeather();
   
   if (!stations.empty()) {
@@ -218,12 +228,86 @@ void updateWeather() {
   http.end();
 }
 
+// Detect location by IP address using ip-api.com
+void detectLocation() {
+  if (WiFi.status() != WL_CONNECTED) {
+    Serial.println("Location: No WiFi");
+    return;
+  }
+
+  Serial.println("Location: Detecting by IP...");
+  WiFiClient client;
+  HTTPClient http;
+  http.setTimeout(5000);
+  
+  // ip-api.com provides free IP geolocation (no HTTPS needed)
+  http.begin(client, "http://ip-api.com/json/?fields=status,country,city,lat,lon,timezone");
+  int code = http.GET();
+  
+  Serial.print("Location HTTP code: ");
+  Serial.println(code);
+  
+  if (code == 200) {
+    String payload = http.getString();
+    Serial.println("Location response: " + payload);
+    
+    DynamicJsonDocument doc(512);
+    deserializeJson(doc, payload);
+    
+    if (doc["status"] == "success") {
+      detectedCity = doc["city"].as<String>();
+      detectedCountry = doc["country"].as<String>();
+      String tz = doc["timezone"].as<String>();
+      float lat = doc["lat"];
+      float lon = doc["lon"];
+      
+      Serial.printf("Location: %s, %s (%.4f, %.4f) TZ: %s\n", 
+                    detectedCity.c_str(), detectedCountry.c_str(), lat, lon, tz.c_str());
+      
+      // Update weather coordinates if not manually set
+      if (weatherLat == LATITUDE && weatherLon == LONGITUDE) {
+        weatherLat = lat;
+        weatherLon = lon;
+        Serial.println("Location: Updated weather coordinates from IP");
+      }
+      
+      // Convert timezone to POSIX format for common timezones
+      if (tz.startsWith("Europe/")) {
+        // Most European timezones use CET/CEST
+        detectedTimezone = "CET-1CEST,M3.5.0,M10.5.0/3";
+        if (tz == "Europe/London" || tz == "Europe/Dublin" || tz == "Europe/Lisbon") {
+          detectedTimezone = "GMT0BST,M3.5.0/1,M10.5.0";
+        } else if (tz == "Europe/Moscow" || tz == "Europe/Minsk") {
+          detectedTimezone = "MSK-3";
+        } else if (tz == "Europe/Kiev" || tz == "Europe/Kyiv") {
+          detectedTimezone = "EET-2EEST,M3.5.0/3,M10.5.0/4";
+        }
+      } else if (tz.startsWith("America/")) {
+        if (tz == "America/New_York") {
+          detectedTimezone = "EST5EDT,M3.2.0,M11.1.0";
+        } else if (tz == "America/Los_Angeles") {
+          detectedTimezone = "PST8PDT,M3.2.0,M11.1.0";
+        } else if (tz == "America/Chicago") {
+          detectedTimezone = "CST6CDT,M3.2.0,M11.1.0";
+        }
+      } else if (tz.startsWith("Asia/")) {
+        if (tz == "Asia/Tokyo") {
+          detectedTimezone = "JST-9";
+        } else if (tz == "Asia/Shanghai" || tz == "Asia/Hong_Kong") {
+          detectedTimezone = "CST-8";
+        }
+      }
+    }
+  }
+  http.end();
+}
+
 void setupWebServer() {
   server.on("/", HTTP_GET,
             []() { server.send_P(200, "text/html", index_html); });
 
   server.on("/api/status", HTTP_GET, []() {
-    DynamicJsonDocument doc(512);
+    DynamicJsonDocument doc(768);
     doc["volume"] = audio.getVolume();
     doc["muted"] = gui_is_muted();
     doc["rssi"] = WiFi.RSSI();
@@ -232,6 +316,10 @@ void setupWebServer() {
             ? stations[currentStationIndex].name
             : "Stopped";
     doc["currentIndex"] = currentStationIndex;
+    doc["city"] = detectedCity;
+    doc["country"] = detectedCountry;
+    doc["lat"] = weatherLat;
+    doc["lon"] = weatherLon;
     String response;
     serializeJson(doc, response);
     server.send(200, "application/json", response);
