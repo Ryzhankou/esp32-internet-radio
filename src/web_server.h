@@ -20,6 +20,7 @@ const char index_html[] PROGMEM = R"rawliteral(
             --background: #11111b;
             --text: #cdd6f4;
             --success: #a6e3a1;
+            --warning: #f9e2af;
         }
         body {
             font-family: 'Segoe UI', sans-serif;
@@ -32,7 +33,7 @@ const char index_html[] PROGMEM = R"rawliteral(
         }
         .container {
             width: 100%;
-            max-width: 600px;
+            max-width: 700px;
             background: var(--surface);
             padding: 24px;
             border-radius: 16px;
@@ -40,6 +41,7 @@ const char index_html[] PROGMEM = R"rawliteral(
         }
         h1 { margin-top: 0; color: var(--primary); }
         h2 { margin-top: 24px; font-size: 1.2rem; border-bottom: 1px solid #313244; padding-bottom: 8px; }
+        h3 { margin-top: 16px; font-size: 1rem; color: var(--text); }
         
         .card {
             background: rgba(255,255,255,0.05);
@@ -87,8 +89,9 @@ const char index_html[] PROGMEM = R"rawliteral(
             transition: opacity 0.2s;
         }
         button:hover { opacity: 0.9; }
+        button:disabled { opacity: 0.5; cursor: not-allowed; }
         
-        .station-list { list-style: none; padding: 0; }
+        .station-list { list-style: none; padding: 0; max-height: 300px; overflow-y: auto; }
         .station-item {
             background: #313244;
             margin-bottom: 8px;
@@ -99,8 +102,13 @@ const char index_html[] PROGMEM = R"rawliteral(
             align-items: center;
         }
         .station-item.active { border: 1px solid var(--success); }
+        .station-info { flex: 1; min-width: 0; }
+        .station-name { font-weight: bold; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .station-meta { font-size: 0.8rem; color: #888; margin-top: 4px; }
+        .station-btns { display: flex; gap: 4px; flex-shrink: 0; }
         .play-btn { background: var(--success); width: auto; padding: 6px 12px; font-size: 0.8rem; }
-        .del-btn { background: #f38ba8; width: auto; padding: 6px 12px; margin-left: 8px; font-size: 0.8rem; }
+        .add-btn { background: var(--warning); color: #000; width: auto; padding: 6px 12px; font-size: 0.8rem; }
+        .del-btn { background: #f38ba8; width: auto; padding: 6px 12px; font-size: 0.8rem; }
         
         .volume-display {
             text-align: center;
@@ -116,6 +124,52 @@ const char index_html[] PROGMEM = R"rawliteral(
             flex: 1;
             font-size: 1.5rem;
             padding: 8px;
+        }
+
+        .search-row {
+            display: flex;
+            gap: 8px;
+        }
+        .search-row input {
+            flex: 1;
+        }
+        .search-row button {
+            width: auto;
+            padding: 12px 20px;
+        }
+
+        .tabs {
+            display: flex;
+            gap: 8px;
+            margin-bottom: 16px;
+        }
+        .tab {
+            flex: 1;
+            padding: 10px;
+            background: #313244;
+            border: none;
+            color: var(--text);
+            border-radius: 8px;
+            cursor: pointer;
+        }
+        .tab.active {
+            background: var(--primary);
+            color: white;
+        }
+
+        .loading {
+            text-align: center;
+            padding: 20px;
+            color: #888;
+        }
+
+        .country-select {
+            display: flex;
+            gap: 8px;
+            margin-bottom: 8px;
+        }
+        .country-select select {
+            flex: 1;
         }
     </style>
 </head>
@@ -140,12 +194,56 @@ const char index_html[] PROGMEM = R"rawliteral(
         </div>
 
         <div class="card">
-            <h2>Manage Stations</h2>
+            <h2>🌐 Radio Browser - Find Stations</h2>
+            
+            <div class="tabs">
+                <button class="tab active" onclick="switchTab('search')">Search</button>
+                <button class="tab" onclick="switchTab('popular')">Popular</button>
+                <button class="tab" onclick="switchTab('country')">By Country</button>
+            </div>
+
+            <div id="tab-search">
+                <div class="search-row">
+                    <input type="text" id="rb-search" placeholder="Search stations (e.g. jazz, rock, news...)">
+                    <button onclick="searchRadioBrowser()">🔍</button>
+                </div>
+            </div>
+
+            <div id="tab-popular" style="display:none;">
+                <button onclick="loadPopularStations()">Load Top 20 Stations</button>
+            </div>
+
+            <div id="tab-country" style="display:none;">
+                <div class="country-select">
+                    <select id="rb-country">
+                        <option value="">Select country...</option>
+                        <option value="PL">Poland</option>
+                        <option value="US">United States</option>
+                        <option value="GB">United Kingdom</option>
+                        <option value="DE">Germany</option>
+                        <option value="FR">France</option>
+                        <option value="ES">Spain</option>
+                        <option value="IT">Italy</option>
+                        <option value="RU">Russia</option>
+                        <option value="UA">Ukraine</option>
+                        <option value="BY">Belarus</option>
+                        <option value="JP">Japan</option>
+                        <option value="BR">Brazil</option>
+                    </select>
+                    <button onclick="loadByCountry()" style="width:auto;padding:12px 20px;">Load</button>
+                </div>
+            </div>
+
+            <div id="rb-results" class="station-list"></div>
+        </div>
+
+        <div class="card">
+            <h2>📋 My Stations</h2>
             <div id="stations" class="station-list"></div>
             
-            <h3>Add New Station</h3>
-            <input type="text" id="new-name" placeholder="Station Name (e.g. Lofi Hip Hop)">
-            <input type="text" id="new-url" placeholder="Stream URL (e.g. http://stream.zeno.fm/...)">
+            <h3>Add Manually</h3>
+            <input type="text" id="new-name" placeholder="Station Name">
+            <input type="text" id="new-url" placeholder="Stream URL">
             <button onclick="addStation()">Add Station</button>
         </div>
 
@@ -169,8 +267,130 @@ const char index_html[] PROGMEM = R"rawliteral(
     </div>
 
     <script>
+        // Radio Browser API
+        const RB_API = 'https://de1.api.radio-browser.info';
         let currentVolume = 8;
 
+        // Tab switching
+        function switchTab(tab) {
+            document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+            document.querySelectorAll('[id^="tab-"]').forEach(t => t.style.display = 'none');
+            event.target.classList.add('active');
+            document.getElementById('tab-' + tab).style.display = 'block';
+            document.getElementById('rb-results').innerHTML = '';
+        }
+
+        // Search Radio Browser
+        async function searchRadioBrowser() {
+            const query = document.getElementById('rb-search').value.trim();
+            if (!query) return;
+            
+            document.getElementById('rb-results').innerHTML = '<div class="loading">Searching...</div>';
+            
+            try {
+                const response = await fetch(`${RB_API}/json/stations/byname/${encodeURIComponent(query)}?limit=20&hidebroken=true`);
+                const stations = await response.json();
+                displayRadioBrowserResults(stations);
+            } catch (e) {
+                document.getElementById('rb-results').innerHTML = '<div class="loading">Error searching. Try again.</div>';
+            }
+        }
+
+        // Load popular stations
+        async function loadPopularStations() {
+            document.getElementById('rb-results').innerHTML = '<div class="loading">Loading popular stations...</div>';
+            
+            try {
+                const response = await fetch(`${RB_API}/json/stations/topvote/20?hidebroken=true`);
+                const stations = await response.json();
+                displayRadioBrowserResults(stations);
+            } catch (e) {
+                document.getElementById('rb-results').innerHTML = '<div class="loading">Error loading. Try again.</div>';
+            }
+        }
+
+        // Load by country
+        async function loadByCountry() {
+            const country = document.getElementById('rb-country').value;
+            if (!country) return;
+            
+            document.getElementById('rb-results').innerHTML = '<div class="loading">Loading stations...</div>';
+            
+            try {
+                const response = await fetch(`${RB_API}/json/stations/bycountrycodeexact/${country}?limit=20&hidebroken=true&order=votes&reverse=true`);
+                const stations = await response.json();
+                displayRadioBrowserResults(stations);
+            } catch (e) {
+                document.getElementById('rb-results').innerHTML = '<div class="loading">Error loading. Try again.</div>';
+            }
+        }
+
+        // Display Radio Browser results
+        function displayRadioBrowserResults(stations) {
+            const container = document.getElementById('rb-results');
+            container.innerHTML = '';
+            
+            if (!stations || stations.length === 0) {
+                container.innerHTML = '<div class="loading">No stations found</div>';
+                return;
+            }
+            
+            stations.forEach(st => {
+                const url = st.url_resolved || st.url;
+                if (!url) return;
+                
+                const div = document.createElement('div');
+                div.className = 'station-item';
+                
+                const tags = st.tags ? st.tags.split(',').slice(0, 3).join(', ') : '';
+                const country = st.country || '';
+                const codec = st.codec || '';
+                const bitrate = st.bitrate ? st.bitrate + 'kbps' : '';
+                const meta = [country, codec, bitrate].filter(x => x).join(' • ');
+                
+                div.innerHTML = `
+                    <div class="station-info">
+                        <div class="station-name">${st.name}</div>
+                        <div class="station-meta">${meta}</div>
+                    </div>
+                    <div class="station-btns">
+                        <button class="play-btn" onclick="playDirectUrl('${url.replace(/'/g, "\\'")}')">▶</button>
+                        <button class="add-btn" onclick="addFromRB('${st.name.replace(/'/g, "\\'")}', '${url.replace(/'/g, "\\'")}')">+</button>
+                    </div>
+                `;
+                container.appendChild(div);
+            });
+        }
+
+        // Play URL directly (without adding to list)
+        function playDirectUrl(url) {
+            fetch('/api/play-url', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({url: url})
+            }).then(() => fetchStatus());
+        }
+
+        // Add station from Radio Browser
+        function addFromRB(name, url) {
+            fetch('/api/add-station', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({name, url})
+            }).then(() => {
+                fetchStations();
+                alert('Station added!');
+            });
+        }
+
+        // Enter key for search
+        document.addEventListener('DOMContentLoaded', () => {
+            document.getElementById('rb-search').addEventListener('keypress', (e) => {
+                if (e.key === 'Enter') searchRadioBrowser();
+            });
+        });
+
+        // ESP32 API functions
         function fetchStatus() {
             fetch('/api/status').then(r => r.json()).then(data => {
                 document.getElementById('status').innerText = `Volume: ${data.volume} | WiFi: ${data.rssi}dBm`;
@@ -189,10 +409,12 @@ const char index_html[] PROGMEM = R"rawliteral(
                     const div = document.createElement('div');
                     div.className = 'station-item';
                     div.innerHTML = `
-                        <span>${st.name}</span>
-                        <div>
-                            <button class="play-btn" onclick="playStation(${idx})">Play</button>
-                            <button class="del-btn" onclick="deleteStation(${idx})">X</button>
+                        <div class="station-info">
+                            <div class="station-name">${st.name}</div>
+                        </div>
+                        <div class="station-btns">
+                            <button class="play-btn" onclick="playStation(${idx})">▶</button>
+                            <button class="del-btn" onclick="deleteStation(${idx})">✕</button>
                         </div>
                     `;
                     container.appendChild(div);

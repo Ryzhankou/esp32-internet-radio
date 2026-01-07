@@ -279,6 +279,26 @@ void setupWebServer() {
     }
   });
 
+  // Play URL directly (for Radio Browser integration)
+  server.on("/api/play-url", HTTP_POST, []() {
+    if (server.hasArg("plain")) {
+      String body = server.arg("plain");
+      DynamicJsonDocument doc(1024);
+      deserializeJson(doc, body);
+      String url = doc["url"].as<String>();
+      if (url.length() > 0) {
+        currentStationIndex = -1;  // Not from station list
+        audio.connecttohost(url.c_str());
+        gui_set_station("Online Radio");
+        server.send(200, "application/json", "{\"status\":\"ok\"}");
+      } else {
+        server.send(400, "application/json", "{\"error\":\"No URL\"}");
+      }
+    } else {
+      server.send(400);
+    }
+  });
+
   server.on("/api/save-config", HTTP_POST, []() {
     if (server.hasArg("plain")) {
       String body = server.arg("plain");
