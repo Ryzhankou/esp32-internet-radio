@@ -2,6 +2,7 @@
 #include "config.h"
 #include <TFT_eSPI.h>
 #include <XPT2046_Touchscreen.h>
+#include <WiFi.h>
 
 extern TFT_eSPI tft;
 extern XPT2046_Touchscreen ts;
@@ -153,6 +154,11 @@ String currentIP = "0.0.0.0";
 int listOffset = 0;
 #define LIST_VISIBLE_ITEMS 6
 
+// WiFi signal indicator position
+#define WIFI_X 230
+#define WIFI_Y 220
+int lastWifiLevel = -1;
+
 // Visualizer state
 #define VIS_BARS 24
 #define VIS_HEIGHT 70
@@ -191,6 +197,60 @@ void showVolume(int vol) {
   tft.setTextColor(TEXT_PRIMARY, BG_COLOR);
   tft.setTextDatum(MC_DATUM);
   tft.drawString(String(vol), 160, 78, 2);  // Smaller font, lower position
+}
+
+// Draw WiFi signal strength indicator (4 bars like mobile phones)
+void drawWifiSignal(int level) {
+  if (currentScene != SCENE_MAIN) return;
+  if (level == lastWifiLevel) return;  // No change, skip redraw
+  lastWifiLevel = level;
+  
+  // Clear area
+  tft.fillRect(WIFI_X, WIFI_Y, 25, 18, BG_COLOR);
+  
+  // Bar dimensions
+  const int barWidth = 4;
+  const int barGap = 2;
+  const int baseY = WIFI_Y + 16;  // Bottom of bars
+  const int heights[] = {4, 8, 12, 16};  // Heights for 4 bars
+  
+  // Draw 4 bars
+  for (int i = 0; i < 4; i++) {
+    int x = WIFI_X + i * (barWidth + barGap);
+    int h = heights[i];
+    int y = baseY - h;
+    
+    // Active bar (signal level >= bar number)
+    if (i < level) {
+      // Gradient color based on signal strength
+      uint16_t color;
+      if (level >= 4) color = 0x07E0;       // Green - excellent
+      else if (level == 3) color = 0xFFE0;  // Yellow - good
+      else if (level == 2) color = 0xFD20;  // Orange - fair
+      else color = 0xF800;                   // Red - poor
+      tft.fillRect(x, y, barWidth, h, color);
+    } else {
+      // Inactive bar - dim outline
+      tft.drawRect(x, y, barWidth, h, TEXT_MUTED);
+    }
+  }
+}
+
+// Convert RSSI to signal level (0-4 bars)
+int rssiToLevel(int rssi) {
+  if (rssi >= -50) return 4;       // Excellent
+  else if (rssi >= -60) return 3;  // Good
+  else if (rssi >= -70) return 2;  // Fair
+  else if (rssi >= -80) return 1;  // Poor
+  else return 0;                    // No signal
+}
+
+// Update WiFi signal display
+void updateWifiSignal() {
+  if (currentScene != SCENE_MAIN) return;
+  int rssi = WiFi.RSSI();
+  int level = rssiToLevel(rssi);
+  drawWifiSignal(level);
 }
 
 void gui_update_volume(int vol) {
@@ -250,6 +310,10 @@ void drawMainScreen() {
   tft.setTextColor(TEXT_DIM, BG_COLOR);
   tft.setTextDatum(MC_DATUM);
   tft.drawString("LIST", BTN_LIST_X + BTN_LIST_W/2, BTN_LIST_Y + BTN_LIST_H/2, 1);
+  
+  // WiFi signal indicator
+  lastWifiLevel = -1;  // Force redraw
+  updateWifiSignal();
 }
 
 void drawStationList() {
@@ -526,13 +590,20 @@ void gui_loop() {
     lastTime = millis();
     struct tm timeinfo;
     if (getLocalTime(&timeinfo)) {
-      // Time between IP and LIST button
-      tft.fillRect(180, 220, 50, 18, BG_COLOR);
+      // Time between IP and WiFi indicator
+      tft.fillRect(180, 220, 45, 18, BG_COLOR);
       tft.setTextColor(TEXT_MUTED, BG_COLOR);
       tft.setTextDatum(BC_DATUM);
       char timeStr[6];
       strftime(timeStr, 6, "%H:%M", &timeinfo);
-      tft.drawString(timeStr, 205, 235, 2);
+      tft.drawString(timeStr, 200, 235, 2);
     }
+  }
+  
+  // WiFi signal update (every 3 seconds)
+  static unsigned long lastWifi = 0;
+  if (millis() - lastWifi > 3000 && currentScene == SCENE_MAIN) {
+    lastWifi = millis();
+    updateWifiSignal();
   }
 }
