@@ -113,7 +113,12 @@ void setupAudio() {
 }
 
 void setupWiFi() {
+  // Ensure WiFi credentials are saved persistently
+  WiFi.persistent(true);
+  WiFi.setAutoReconnect(true);
+  
   WiFiManager wm;
+  wm.setWiFiAutoReconnect(true);
 
   // Display Setup Info
   tft.fillScreen(TFT_BLACK);
