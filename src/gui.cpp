@@ -180,6 +180,12 @@ bool isPlaying = false;
 #define BTN_VOL_DN_Y 65
 #define BTN_VOL_SIZE 40
 
+// Mute button (above volume down)
+#define BTN_MUTE_X 40
+#define BTN_MUTE_Y 35
+bool isMuted = false;
+int savedVolume = 0;  // Store volume when muting
+
 void gui_set_ip(String ip) {
   currentIP = ip;
   if (currentScene == SCENE_MAIN) {
@@ -251,7 +257,44 @@ void gui_update_volume(int vol) {
   showVolume(vol);
 }
 
+// Draw mute button with speaker icon
+void drawMuteButton() {
+  if (currentScene != SCENE_MAIN) return;
+  
+  // Clear button area
+  tft.fillRect(BTN_MUTE_X - 15, BTN_MUTE_Y - 12, 30, 24, BG_COLOR);
+  
+  // Button color: white when muted, gray when sound on
+  uint16_t color = isMuted ? TEXT_PRIMARY : TEXT_DIM;
+  
+  // Draw button frame
+  tft.drawRect(BTN_MUTE_X - 15, BTN_MUTE_Y - 12, 30, 24, color);
+  
+  // Draw speaker icon
+  int cx = BTN_MUTE_X;
+  int cy = BTN_MUTE_Y;
+  
+  // Speaker body (small rectangle)
+  tft.fillRect(cx - 6, cy - 3, 5, 6, color);
+  // Speaker cone (triangle)
+  tft.fillTriangle(cx - 1, cy - 6, cx - 1, cy + 6, cx + 5, cy, color);
+  
+  // If muted, draw X over speaker
+  if (isMuted) {
+    tft.drawLine(cx + 6, cy - 5, cx + 11, cy + 5, color);
+    tft.drawLine(cx + 6, cy + 5, cx + 11, cy - 5, color);
+  } else {
+    // Sound waves when not muted
+    tft.drawPixel(cx + 8, cy, color);
+    tft.drawPixel(cx + 10, cy - 2, color);
+    tft.drawPixel(cx + 10, cy + 2, color);
+  }
+}
+
 void drawVolumeButtons() {
+  // Mute button (above vol down)
+  drawMuteButton();
+  
   // Minimal square buttons
   tft.drawRect(BTN_VOL_DN_X - 15, BTN_VOL_DN_Y - 12, 30, 24, TEXT_DIM);
   tft.setTextColor(TEXT_DIM, BG_COLOR);
@@ -512,8 +555,16 @@ void handleTouch() {
         y >= BTN_LIST_Y && y <= BTN_LIST_Y + BTN_LIST_H) {
       drawStationList();
     }
+    // Mute button
+    else if (abs(x - BTN_MUTE_X) < BTN_VOL_SIZE/2 &&
+             abs(y - BTN_MUTE_Y) < BTN_VOL_SIZE/2) {
+      gui_toggle_mute();
+    }
     else if (abs(x - BTN_VOL_DN_X) < BTN_VOL_SIZE/2 &&
              abs(y - BTN_VOL_DN_Y) < BTN_VOL_SIZE/2) {
+      if (isMuted) {
+        gui_toggle_mute();  // Unmute first
+      }
       int v = audio.getVolume();
       if (v > 0) {
         audio.setVolume(v - 1);
@@ -522,6 +573,9 @@ void handleTouch() {
     }
     else if (abs(x - BTN_VOL_UP_X) < BTN_VOL_SIZE/2 &&
              abs(y - BTN_VOL_UP_Y) < BTN_VOL_SIZE/2) {
+      if (isMuted) {
+        gui_toggle_mute();  // Unmute first
+      }
       int v = audio.getVolume();
       if (v < 21) {
         audio.setVolume(v + 1);
@@ -560,6 +614,45 @@ void handleTouch() {
       }
     }
   }
+}
+
+// Toggle mute state
+void gui_toggle_mute() {
+  if (isMuted) {
+    // Unmute - restore volume
+    isMuted = false;
+    audio.setVolume(savedVolume);
+    showVolume(savedVolume);
+  } else {
+    // Mute - save current volume and set to 0
+    savedVolume = audio.getVolume();
+    if (savedVolume == 0) savedVolume = 8;  // Default if already 0
+    isMuted = true;
+    audio.setVolume(0);
+    showVolume(0);
+  }
+  drawMuteButton();
+}
+
+// Set mute state (for web API)
+void gui_set_mute(bool mute) {
+  if (mute && !isMuted) {
+    savedVolume = audio.getVolume();
+    if (savedVolume == 0) savedVolume = 8;
+    isMuted = true;
+    audio.setVolume(0);
+    showVolume(0);
+  } else if (!mute && isMuted) {
+    isMuted = false;
+    audio.setVolume(savedVolume);
+    showVolume(savedVolume);
+  }
+  drawMuteButton();
+}
+
+// Get mute state
+bool gui_is_muted() {
+  return isMuted;
 }
 
 void gui_setup() { 

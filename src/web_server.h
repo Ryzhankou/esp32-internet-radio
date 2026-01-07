@@ -126,6 +126,9 @@ const char index_html[] PROGMEM = R"rawliteral(
             font-size: 1.5rem;
             padding: 8px;
         }
+        .vol-btns button.muted {
+            background: #f38ba8;
+        }
 
         .search-row {
             display: flex;
@@ -209,6 +212,7 @@ const char index_html[] PROGMEM = R"rawliteral(
             <input type="range" id="vol-slider" min="0" max="21" value="8" oninput="setVolume(this.value)">
             <div class="vol-btns">
                 <button onclick="changeVolume(-1)">−</button>
+                <button id="mute-btn" onclick="toggleMute()">🔇</button>
                 <button onclick="changeVolume(1)">+</button>
             </div>
         </div>
@@ -292,6 +296,7 @@ const char index_html[] PROGMEM = R"rawliteral(
         // Radio Browser API
         const RB_API = 'https://de1.api.radio-browser.info';
         let currentVolume = 8;
+        let isMuted = false;
         let savedStations = []; // Track saved station URLs
         let currentPlayingIndex = -1; // Track currently playing station
 
@@ -441,11 +446,16 @@ const char index_html[] PROGMEM = R"rawliteral(
         // ESP32 API functions
         function fetchStatus() {
             fetch('/api/status').then(r => r.json()).then(data => {
-                document.getElementById('status').innerText = `Volume: ${data.volume} | WiFi: ${data.rssi}dBm`;
+                const muteStr = data.muted ? ' 🔇' : '';
+                document.getElementById('status').innerText = `Volume: ${data.volume}${muteStr} | WiFi: ${data.rssi}dBm`;
                 document.getElementById('now-playing').innerText = data.currentStation || "Stopped";
                 currentVolume = data.volume;
-                document.getElementById('vol-display').innerText = data.volume;
+                document.getElementById('vol-display').innerText = data.muted ? '🔇' : data.volume;
                 document.getElementById('vol-slider').value = data.volume;
+                
+                // Update mute button state
+                isMuted = data.muted;
+                updateMuteButton();
                 
                 // Update active station highlight
                 if (currentPlayingIndex !== data.currentIndex) {
@@ -453,6 +463,21 @@ const char index_html[] PROGMEM = R"rawliteral(
                     updateStationHighlight();
                 }
             });
+        }
+        
+        function updateMuteButton() {
+            const btn = document.getElementById('mute-btn');
+            if (isMuted) {
+                btn.classList.add('muted');
+                btn.textContent = '🔊';
+            } else {
+                btn.classList.remove('muted');
+                btn.textContent = '🔇';
+            }
+        }
+        
+        function toggleMute() {
+            fetch('/api/mute', {method:'POST'}).then(() => fetchStatus());
         }
         
         function updateStationHighlight() {
