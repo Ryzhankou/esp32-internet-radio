@@ -270,24 +270,31 @@ void drawMuteButton() {
   // Draw button frame
   tft.drawRect(BTN_MUTE_X - 15, BTN_MUTE_Y - 12, 30, 24, color);
   
-  // Draw speaker icon
-  int cx = BTN_MUTE_X;
+  // Draw speaker icon centered in button
+  int cx = BTN_MUTE_X - 3;
   int cy = BTN_MUTE_Y;
   
-  // Speaker body (small rectangle)
-  tft.fillRect(cx - 6, cy - 3, 5, 6, color);
-  // Speaker cone (triangle)
-  tft.fillTriangle(cx - 1, cy - 6, cx - 1, cy + 6, cx + 5, cy, color);
+  // Speaker body (rectangle)
+  tft.fillRect(cx - 5, cy - 2, 4, 5, color);
+  // Speaker cone (triangle pointing right)
+  tft.fillTriangle(cx - 1, cy - 5, cx - 1, cy + 5, cx + 5, cy, color);
   
-  // If muted, draw X over speaker
   if (isMuted) {
-    tft.drawLine(cx + 6, cy - 5, cx + 11, cy + 5, color);
-    tft.drawLine(cx + 6, cy + 5, cx + 11, cy - 5, color);
+    // Draw diagonal cross over speaker (muted)
+    tft.drawLine(cx + 6, cy - 5, cx + 12, cy + 5, color);
+    tft.drawLine(cx + 7, cy - 5, cx + 13, cy + 5, color);  // Thicker line
+    tft.drawLine(cx + 6, cy + 5, cx + 12, cy - 5, color);
+    tft.drawLine(cx + 7, cy + 5, cx + 13, cy - 5, color);  // Thicker line
   } else {
-    // Sound waves when not muted
-    tft.drawPixel(cx + 8, cy, color);
-    tft.drawPixel(cx + 10, cy - 2, color);
-    tft.drawPixel(cx + 10, cy + 2, color);
+    // Sound waves (3 arcs)
+    tft.drawPixel(cx + 7, cy, color);
+    tft.drawPixel(cx + 8, cy - 1, color);
+    tft.drawPixel(cx + 8, cy + 1, color);
+    tft.drawPixel(cx + 10, cy, color);
+    tft.drawPixel(cx + 11, cy - 2, color);
+    tft.drawPixel(cx + 11, cy + 2, color);
+    tft.drawPixel(cx + 10, cy - 3, color);
+    tft.drawPixel(cx + 10, cy + 3, color);
   }
 }
 
