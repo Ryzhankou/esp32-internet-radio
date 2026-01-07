@@ -583,25 +583,28 @@ void gui_loop() {
     }
   }
 
-  // Time update
+  // Time update - only redraw if minute changed
   static unsigned long lastTime = 0;
+  static int lastMinute = -1;
   if (millis() - lastTime > 1000 && currentScene == SCENE_MAIN) {
     lastTime = millis();
     struct tm timeinfo;
     if (getLocalTime(&timeinfo)) {
-      // Time between IP and WiFi indicator - unified style
-      tft.fillRect(165, 218, 52, 22, BG_COLOR);
-      tft.setTextColor(TEXT_MUTED, BG_COLOR);
-      tft.setTextDatum(BL_DATUM);
-      char timeStr[6];
-      strftime(timeStr, 6, "%H:%M", &timeinfo);
-      tft.drawString(timeStr, 165, 238, 2);
+      if (timeinfo.tm_min != lastMinute) {
+        lastMinute = timeinfo.tm_min;
+        tft.fillRect(165, 218, 52, 22, BG_COLOR);
+        tft.setTextColor(TEXT_MUTED, BG_COLOR);
+        tft.setTextDatum(BL_DATUM);
+        char timeStr[6];
+        strftime(timeStr, 6, "%H:%M", &timeinfo);
+        tft.drawString(timeStr, 165, 238, 2);
+      }
     }
   }
   
-  // WiFi signal update (every 3 seconds)
+  // WiFi signal update (every 5 seconds)
   static unsigned long lastWifi = 0;
-  if (millis() - lastWifi > 3000 && currentScene == SCENE_MAIN) {
+  if (millis() - lastWifi > 5000 && currentScene == SCENE_MAIN) {
     lastWifi = millis();
     updateWifiSignal();
   }

@@ -84,6 +84,14 @@ void loop() {
     lastWeather = millis();
     updateWeather();
   }
+  
+  // Debug: print free memory every 30 seconds
+  static unsigned long lastDebug = 0;
+  if (millis() - lastDebug > 30000) {
+    lastDebug = millis();
+    Serial.printf("Free heap: %d, Min free: %d\n", 
+                  ESP.getFreeHeap(), ESP.getMinFreeHeap());
+  }
 }
 
 // -------------------------------------------------------------------------
@@ -187,10 +195,10 @@ void updateWeather() {
   Serial.println("Weather: Fetching...");
   WiFiClientSecure client;
   client.setInsecure();
-  client.setTimeout(10000);
+  client.setTimeout(3000);  // Reduced timeout to prevent audio glitches
   
   HTTPClient http;
-  http.setTimeout(10000);
+  http.setTimeout(3000);
   String url =
       "https://api.open-meteo.com/v1/forecast?latitude=" + String(weatherLat) +
       "&longitude=" + String(weatherLon) + "&current_weather=true";
