@@ -180,9 +180,11 @@ bool isPlaying = false;
 #define BTN_VOL_DN_Y 65
 #define BTN_VOL_SIZE 40
 
-// Mute button (above volume down)
-#define BTN_MUTE_X 40
-#define BTN_MUTE_Y 35
+// Mute button (top right corner, above volume up)
+#define BTN_MUTE_X 295
+#define BTN_MUTE_Y 20
+#define BTN_MUTE_W 22
+#define BTN_MUTE_H 16
 bool isMuted = false;
 int savedVolume = 0;  // Store volume when muting
 
@@ -257,52 +259,30 @@ void gui_update_volume(int vol) {
   showVolume(vol);
 }
 
-// Draw mute button with speaker icon
+// Draw mute button - ON/OFF text in top right corner
 void drawMuteButton() {
   if (currentScene != SCENE_MAIN) return;
   
   // Clear button area
-  tft.fillRect(BTN_MUTE_X - 15, BTN_MUTE_Y - 12, 30, 24, BG_COLOR);
+  tft.fillRect(BTN_MUTE_X - BTN_MUTE_W/2 - 1, BTN_MUTE_Y - BTN_MUTE_H/2 - 1, 
+               BTN_MUTE_W + 2, BTN_MUTE_H + 2, BG_COLOR);
   
-  // Button color: white when muted, gray when sound on
+  // Button color and text: white "OFF" when muted, gray "ON" when sound on
   uint16_t color = isMuted ? TEXT_PRIMARY : TEXT_DIM;
+  const char* text = isMuted ? "OFF" : "ON";
   
   // Draw button frame
-  tft.drawRect(BTN_MUTE_X - 15, BTN_MUTE_Y - 12, 30, 24, color);
+  tft.drawRect(BTN_MUTE_X - BTN_MUTE_W/2, BTN_MUTE_Y - BTN_MUTE_H/2, 
+               BTN_MUTE_W, BTN_MUTE_H, color);
   
-  // Draw speaker icon centered in button
-  int cx = BTN_MUTE_X - 3;
-  int cy = BTN_MUTE_Y;
-  
-  // Speaker body (rectangle)
-  tft.fillRect(cx - 5, cy - 2, 4, 5, color);
-  // Speaker cone (triangle pointing right)
-  tft.fillTriangle(cx - 1, cy - 5, cx - 1, cy + 5, cx + 5, cy, color);
-  
-  if (isMuted) {
-    // Draw diagonal cross over speaker (muted)
-    tft.drawLine(cx + 6, cy - 5, cx + 12, cy + 5, color);
-    tft.drawLine(cx + 7, cy - 5, cx + 13, cy + 5, color);  // Thicker line
-    tft.drawLine(cx + 6, cy + 5, cx + 12, cy - 5, color);
-    tft.drawLine(cx + 7, cy + 5, cx + 13, cy - 5, color);  // Thicker line
-  } else {
-    // Sound waves (3 arcs)
-    tft.drawPixel(cx + 7, cy, color);
-    tft.drawPixel(cx + 8, cy - 1, color);
-    tft.drawPixel(cx + 8, cy + 1, color);
-    tft.drawPixel(cx + 10, cy, color);
-    tft.drawPixel(cx + 11, cy - 2, color);
-    tft.drawPixel(cx + 11, cy + 2, color);
-    tft.drawPixel(cx + 10, cy - 3, color);
-    tft.drawPixel(cx + 10, cy + 3, color);
-  }
+  // Draw text
+  tft.setTextColor(color, BG_COLOR);
+  tft.setTextDatum(MC_DATUM);
+  tft.drawString(text, BTN_MUTE_X, BTN_MUTE_Y, 1);
 }
 
 void drawVolumeButtons() {
-  // Mute button (above vol down)
-  drawMuteButton();
-  
-  // Minimal square buttons
+  // Minimal square buttons for volume
   tft.drawRect(BTN_VOL_DN_X - 15, BTN_VOL_DN_Y - 12, 30, 24, TEXT_DIM);
   tft.setTextColor(TEXT_DIM, BG_COLOR);
   tft.setTextDatum(MC_DATUM);
@@ -316,12 +296,15 @@ void drawMainScreen() {
   currentScene = SCENE_MAIN;
   tft.fillScreen(BG_COLOR);
 
-  // Station Name (top)
+  // Station Name (top left, leaving space for mute button on right)
   tft.setTextColor(TEXT_PRIMARY, BG_COLOR);
-  tft.setTextDatum(TC_DATUM);
+  tft.setTextDatum(TL_DATUM);
   String name = transliterate(currentStationName);
-  if (name.length() > 18) name = name.substring(0, 16) + "..";
-  tft.drawString(name, 160, 8, 4);
+  if (name.length() > 15) name = name.substring(0, 13) + "..";
+  tft.drawString(name, 5, 8, 4);
+  
+  // Mute button (top right)
+  drawMuteButton();
 
   // Song Title
   tft.setTextColor(TEXT_DIM, BG_COLOR);
@@ -446,12 +429,13 @@ void gui_update_meta(String title) {
 void gui_set_station(String name) {
   currentStationName = name;
   if (currentScene == SCENE_MAIN) {
-    tft.fillRect(0, 3, 320, 30, BG_COLOR);
+    // Clear only station name area (not mute button)
+    tft.fillRect(0, 3, 270, 30, BG_COLOR);
     tft.setTextColor(TEXT_PRIMARY, BG_COLOR);
-    tft.setTextDatum(TC_DATUM);
+    tft.setTextDatum(TL_DATUM);
     String displayName = transliterate(name);
-    if (displayName.length() > 18) displayName = displayName.substring(0, 16) + "..";
-    tft.drawString(displayName, 160, 8, 4);
+    if (displayName.length() > 15) displayName = displayName.substring(0, 13) + "..";
+    tft.drawString(displayName, 5, 8, 4);
   }
 }
 
@@ -562,9 +546,9 @@ void handleTouch() {
         y >= BTN_LIST_Y && y <= BTN_LIST_Y + BTN_LIST_H) {
       drawStationList();
     }
-    // Mute button
-    else if (abs(x - BTN_MUTE_X) < BTN_VOL_SIZE/2 &&
-             abs(y - BTN_MUTE_Y) < BTN_VOL_SIZE/2) {
+    // Mute button (top right)
+    else if (x >= BTN_MUTE_X - BTN_MUTE_W/2 - 5 && x <= BTN_MUTE_X + BTN_MUTE_W/2 + 5 &&
+             y >= BTN_MUTE_Y - BTN_MUTE_H/2 - 5 && y <= BTN_MUTE_Y + BTN_MUTE_H/2 + 5) {
       gui_toggle_mute();
     }
     else if (abs(x - BTN_VOL_DN_X) < BTN_VOL_SIZE/2 &&
