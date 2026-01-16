@@ -11,3 +11,5 @@ void gui_update_volume(int vol);
 void gui_toggle_mute();
 void gui_set_mute(bool mute);
 bool gui_is_muted();
+void lockTouch();
+void unlockTouch();
