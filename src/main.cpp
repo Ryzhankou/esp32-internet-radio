@@ -43,6 +43,7 @@ void saveStations();
 void playStation(int index);
 void updateWeather();
 void detectLocation();
+void audioTask(void *param);
 
 void setup() {
   Serial.begin(115200);
@@ -88,22 +89,34 @@ void setup() {
   updateWeather();
   
   if (!stations.empty()) {
-    // Resume last played station, or first if invalid
     int startIndex = currentStationIndex;
     if (startIndex < 0 || startIndex >= (int)stations.size()) {
       startIndex = 0;
     }
     playStation(startIndex);
   }
+
+  // 7. Launch audio on dedicated Core 0
+  xTaskCreatePinnedToCore(audioTask, "audio", 8192, NULL,
+    configMAX_PRIORITIES - 1, NULL, 0);
+  Serial.println("BOOT: audioTask on Core 0");
+}
+
+// Audio on Core 0 — isolated from SPI on Core 1
+void audioTask(void *param) {
+  while (true) {
+    audio.loop();
+    vTaskDelay(1);
+  }
 }
 
 void loop() {
-  audio.loop();
+  // Core 1: GUI + WebServer
   gui_loop();
-  server.handleClient(); // Standard WebServer needs polling
+  server.handleClient();
 
   static unsigned long lastWeather = 0;
-  if (millis() - lastWeather > 600000) { // 10 mins
+  if (millis() - lastWeather > 600000) {
     lastWeather = millis();
     updateWeather();
   }
@@ -135,10 +148,28 @@ void setupDisplay() {
 }
 
 void setupAudio() {
+  // Enable MAX98357A amplifier (SD pin must be HIGH to exit shutdown)
+  Serial.printf("  audio: enabling AMP_SD pin %d\n", AMP_SD);
+  pinMode(AMP_SD, OUTPUT);
+  digitalWrite(AMP_SD, HIGH);
+  delay(10);  // Let amp wake up
+
+  // Use PSRAM for large audio stream buffer (prevents stuttering)
+  Serial.printf("  audio: PSRAM available = %d bytes\n", ESP.getPsramSize());
+  if (ESP.getPsramSize() > 0) {
+    audio.setBufsize(16000, 600000);  // 16KB RAM + 600KB PSRAM buffer
+    Serial.println("  audio: large PSRAM buffer set");
+  } else {
+    audio.setBufsize(24000, 0);  // Fallback: larger RAM buffer
+    Serial.println("  audio: RAM-only buffer set");
+  }
+
   // I2S output to MAX98357A DAC amplifier
   Serial.printf("  audio: setPinout BCLK=%d LRC=%d DOUT=%d\n", I2S_BCLK, I2S_LRC, I2S_DOUT);
   audio.setPinout(I2S_BCLK, I2S_LRC, I2S_DOUT);
+  audio.forceMono(true);   // MAX98357A is mono amp — save CPU
   audio.setVolume(volume);
+  audio.setTone(-3, 0, 1);  // Mild bass cut for small 4Ohm 3W speaker
   Serial.println("  audio: configured OK");
 }
 
@@ -473,7 +504,7 @@ void setupWebServer() {
   server.on("/api/volume", HTTP_POST, []() {
     if (server.hasArg("value")) {
       int vol = server.arg("value").toInt();
-      vol = constrain(vol, 0, 21);
+      vol = constrain(vol, 0, 15);  // Limit for 3W speaker
       if (gui_is_muted()) {
         gui_set_mute(false);  // Unmute when changing volume
       }
@@ -554,7 +585,9 @@ void loadSettings() {
     stations.push_back(
         {"Lofi Girl", "https://play.streamafrica.net/lofiradio"});
     stations.push_back(
-        {"Radio Paradise", "http://stream.radioparadise.com/aac-320"});
+        {"Radio Paradise", "http://stream.radioparadise.com/aac-128"});
+    stations.push_back(
+        {"SomaFM Groove Salad", "http://ice1.somafm.com/groovesalad-128-mp3"});
   }
 }
 

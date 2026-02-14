@@ -16,22 +16,20 @@
 //  Touch (XPT2046 - same SPI bus as TFT):
 //    T_CS=GPIO7, T_IRQ=GPIO5
 //
-//  I2S Audio Output (MAX98357A):
-//    BCLK=GPIO17, LRC=GPIO18, DIN=GPIO16, SD=GPIO14
+//  I2S Audio Output (MAX98357A) — RIGHT side of board:
+//    BCLK=GPIO39, LRC=GPIO40, DIN=GPIO41, SD=GPIO42
 //
-//  I2S Microphone (INMP441 / HW-906):
-//    SCK=GPIO17, WS=GPIO18, SD=GPIO15, L/R=GND
-//
-// Note: Mic and Amp share BCLK/LRC (GPIO17/18)
+//  I2S Microphone (INMP441 / HW-906) — RIGHT side, separate I2S port:
+//    SCK=GPIO19, WS=GPIO20, SD=GPIO21, L/R=GND
 // ============================================================
 
-// I2S Audio Output (MAX98357A)
-#define I2S_BCLK 17
-#define I2S_LRC  18
-#define I2S_DOUT 16
+// I2S Audio Output (MAX98357A) — RIGHT side of board, away from SPI
+#define I2S_BCLK 39
+#define I2S_LRC  40
+#define I2S_DOUT 41
 
 // Amplifier shutdown pin
-#define AMP_SD 14
+#define AMP_SD 42
 
 // WiFi Manager Defaults
 #define WIFI_AP_NAME "ESP32-Radio-Setup"

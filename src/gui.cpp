@@ -510,6 +510,9 @@ void updateVisualizer() {
 }
 
 // Segmented equalizer with gradient and reflection
+// Optimized: only redraws bars that changed to minimize SPI traffic
+static int prevSegments[VIS_BARS] = {0};
+
 void drawVisualizer() {
   if (currentScene != SCENE_MAIN) return;
   
@@ -522,46 +525,45 @@ void drawVisualizer() {
   const int maxSegments = 12;  // Max segments per bar
   const int reflectSegments = 3;  // Reflection segments
   
-  // Main visualizer area
   int mainAreaH = maxSegments * (segmentH + segmentGap);
-  int reflectAreaH = reflectSegments * (segmentH + segmentGap);
   int baseY = VIS_Y + mainAreaH;  // Bottom of main bars
   
   for (int i = 0; i < VIS_BARS; i++) {
-    int x = startX + i * totalBarW;
-    
-    // Calculate how many segments to show (0-12)
     int segments = map(constrain((int)visValues[i], 0, VIS_HEIGHT), 0, VIS_HEIGHT, 0, maxSegments);
     
-    // Clear entire bar column (main + reflection)
-    tft.fillRect(x, VIS_Y, barWidth, mainAreaH + reflectAreaH + 5, BG_COLOR);
+    // Skip redraw if bar hasn't changed
+    if (segments == prevSegments[i]) continue;
     
-    // Draw main bar segments (bottom to top)
-    for (int s = 0; s < segments; s++) {
-      int segY = baseY - (s + 1) * (segmentH + segmentGap);
-      
-      // Gradient color based on segment position
-      uint16_t color;
-      if (s < 4) {
-        color = VIS_COLOR_LOW;    // Bottom segments
-      } else if (s < 7) {
-        color = VIS_COLOR_MID;    // Middle segments  
-      } else if (s < 10) {
-        color = VIS_COLOR_HIGH;   // Upper segments
-      } else {
-        color = VIS_COLOR_PEAK;   // Peak segments
+    int x = startX + i * totalBarW;
+    int oldSegs = prevSegments[i];
+    prevSegments[i] = segments;
+    
+    if (segments > oldSegs) {
+      // Growing: draw only new segments
+      for (int s = oldSegs; s < segments; s++) {
+        int segY = baseY - (s + 1) * (segmentH + segmentGap);
+        uint16_t color;
+        if (s < 4) color = VIS_COLOR_LOW;
+        else if (s < 7) color = VIS_COLOR_MID;
+        else if (s < 10) color = VIS_COLOR_HIGH;
+        else color = VIS_COLOR_PEAK;
+        tft.fillRect(x, segY, barWidth, segmentH, color);
       }
-      
-      tft.fillRect(x, segY, barWidth, segmentH, color);
+    } else {
+      // Shrinking: clear removed segments
+      for (int s = segments; s < oldSegs; s++) {
+        int segY = baseY - (s + 1) * (segmentH + segmentGap);
+        tft.fillRect(x, segY, barWidth, segmentH, BG_COLOR);
+      }
     }
     
-    // Draw reflection (mirrored, dimmer, fewer segments)
+    // Update reflection (simple: max 3 segments below baseline)
+    int reflectAreaH = reflectSegments * (segmentH + segmentGap);
+    tft.fillRect(x, baseY + 3, barWidth, reflectAreaH, BG_COLOR);
     int reflectSegs = min(segments, reflectSegments);
     for (int s = 0; s < reflectSegs; s++) {
       int segY = baseY + 3 + s * (segmentH + segmentGap);
-      // Fade out reflection
-      uint16_t alpha = (reflectSegments - s);
-      uint16_t color = (alpha > 1) ? VIS_REFLECT : 0x0841;
+      uint16_t color = (s < 2) ? VIS_REFLECT : 0x0841;
       tft.fillRect(x, segY, barWidth, segmentH, color);
     }
   }
@@ -605,7 +607,7 @@ void handleTouch() {
         gui_toggle_mute();  // Unmute first
       }
       int v = audio.getVolume();
-      if (v < 21) {
+      if (v < 15) {  // Max volume limited for 3W speaker
         audio.setVolume(v + 1);
         showVolume(v + 1);
       }
@@ -687,6 +689,7 @@ void gui_setup() {
   for (int i = 0; i < VIS_BARS; i++) {
     visValues[i] = 5;
     visTargets[i] = 5;
+    prevSegments[i] = -1;  // Force full redraw
   }
   drawMainScreen(); 
 }
@@ -695,27 +698,19 @@ void gui_loop() {
   handleTouch();
   
   if (currentScene == SCENE_MAIN) {
-    updateVisualizer();
+    // Visualizer disabled — SPI traffic causes EMI on I2S lines
     
-    static unsigned long lastDraw = 0;
-    if (millis() - lastDraw > 100) {
-      lastDraw = millis();
-      drawVisualizer();
-    }
-    
-    // Scrolling song title update
+    // Scrolling song title
     if (needsScrolling && millis() - lastScrollTime > SCROLL_DELAY) {
       lastScrollTime = millis();
-      
       if (scrollPauseCount > 0) {
-        // Pause at start/end
         scrollPauseCount--;
       } else {
         scrollPosition++;
-        int totalLen = fullSongTitle.length() + 5; // 5 spaces separator
+        int totalLen = fullSongTitle.length() + 5;
         if (scrollPosition >= totalLen) {
           scrollPosition = 0;
-          scrollPauseCount = SCROLL_PAUSE / SCROLL_DELAY; // Pause when looping
+          scrollPauseCount = SCROLL_PAUSE / SCROLL_DELAY;
         }
         drawSongTitle();
       }
@@ -728,7 +723,6 @@ void gui_loop() {
     lastTime = millis();
     struct tm timeinfo;
     if (getLocalTime(&timeinfo)) {
-      // Time between IP and WiFi indicator - unified style
       tft.fillRect(165, 218, 52, 22, BG_COLOR);
       tft.setTextColor(TEXT_MUTED, BG_COLOR);
       tft.setTextDatum(BL_DATUM);
@@ -738,9 +732,9 @@ void gui_loop() {
     }
   }
   
-  // WiFi signal update (every 3 seconds)
+  // WiFi signal update
   static unsigned long lastWifi = 0;
-  if (millis() - lastWifi > 3000 && currentScene == SCENE_MAIN) {
+  if (millis() - lastWifi > 5000 && currentScene == SCENE_MAIN) {
     lastWifi = millis();
     updateWifiSignal();
   }
