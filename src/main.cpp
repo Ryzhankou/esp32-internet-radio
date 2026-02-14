@@ -18,7 +18,7 @@
 // Hardware Objects
 TFT_eSPI tft = TFT_eSPI();
 XPT2046_Touchscreen ts(TOUCH_CS, TOUCH_IRQ);
-Audio audio(true, I2S_DAC_CHANNEL_BOTH_EN); // Use internal DAC (GPIO25/26)
+Audio audio;  // I2S output to MAX98357A DAC amplifier
 Preferences prefs;
 WebServer server(80);
 
@@ -27,7 +27,7 @@ std::vector<Station> stations;
 int currentStationIndex = -1;
 float weatherLat = LATITUDE;
 float weatherLon = LONGITUDE;
-int volume = 8;  // Lower default volume reduces DAC noise
+int volume = 10;  // Default volume (MAX98357A has clean output)
 int screenRotation = 1;  // Default rotation (landscape)
 String detectedCity = "";
 String detectedCountry = "";
@@ -46,13 +46,21 @@ void detectLocation();
 
 void setup() {
   Serial.begin(115200);
+  delay(500);  // Give serial time to connect
+  Serial.println("\n=== ESP32-S3 Internet Radio ===");
 
   // 1. Load settings first (for screen rotation)
+  Serial.println("BOOT: loadSettings...");
   loadSettings();
+  Serial.println("BOOT: loadSettings OK");
 
   // 2. Hardware Init
+  Serial.println("BOOT: setupDisplay...");
   setupDisplay();
+  Serial.println("BOOT: setupDisplay OK");
+  Serial.println("BOOT: setupAudio...");
   setupAudio();
+  Serial.println("BOOT: setupAudio OK");
 
   // 3. WiFi
   setupWiFi();
@@ -105,26 +113,33 @@ void loop() {
 // Implementations
 // -------------------------------------------------------------------------
 
-// Touch SPI
-SPIClass touchSpi(VSPI);
+// Touch SPI - shares FSPI bus with TFT display
+SPIClass touchSpi(FSPI);
 
 void setupDisplay() {
+  Serial.println("  display: tft.init...");
   tft.init();
+  Serial.println("  display: tft.init OK");
   tft.setRotation(screenRotation);
-  tft.invertDisplay(false);  // Fix color inversion
+  tft.invertDisplay(false);
   tft.fillScreen(TFT_BLACK);
+  Serial.println("  display: TFT configured");
 
-  // Initialize Touch SPI (CLK=25, MISO=39, MOSI=32, CS=33)
-  touchSpi.begin(25, 39, 32, 33);
+  // Touch shares SPI bus with TFT (same MOSI/MISO/SCLK, different CS)
+  Serial.println("  display: touch SPI begin...");
+  touchSpi.begin(TFT_SCLK, TFT_MISO, TFT_MOSI, TOUCH_CS);
+  Serial.println("  display: touch SPI OK");
   ts.begin(touchSpi);
   ts.setRotation(screenRotation);
+  Serial.println("  display: touch configured");
 }
 
 void setupAudio() {
-  // CYD uses internal DAC on GPIO25/GPIO26 for audio output
-  audio.forceMono(true);        // Mono reduces noise
-  audio.setTone(-2, 0, -3);     // Reduce bass/treble to minimize DAC noise
+  // I2S output to MAX98357A DAC amplifier
+  Serial.printf("  audio: setPinout BCLK=%d LRC=%d DOUT=%d\n", I2S_BCLK, I2S_LRC, I2S_DOUT);
+  audio.setPinout(I2S_BCLK, I2S_LRC, I2S_DOUT);
   audio.setVolume(volume);
+  Serial.println("  audio: configured OK");
 }
 
 void setupWiFi() {
@@ -180,20 +195,48 @@ void setupWiFi() {
   // Callback when entering AP mode
   wm.setAPCallback([](WiFiManager *myWiFiManager) {
     tft.fillScreen(TFT_BLACK);
-    tft.setTextColor(TFT_RED, TFT_BLACK);
+    tft.setTextColor(TFT_YELLOW, TFT_BLACK);
+    tft.setTextSize(2);
     tft.setCursor(10, 10);
-    tft.println("Connection Failed!");
-    tft.println("Starting Config AP...");
+    tft.println("WiFi Setup Mode");
+    tft.setTextSize(1);
+    tft.setCursor(10, 40);
+    tft.println("Connect to WiFi network:");
+    tft.setTextColor(TFT_WHITE, TFT_BLACK);
+    tft.setCursor(10, 55);
     tft.print("SSID: ");
     tft.println(myWiFiManager->getConfigPortalSSID());
+    tft.setCursor(10, 70);
+    tft.print("Pass: ");
+    tft.println(WIFI_AP_PASS);
+    tft.setCursor(10, 90);
+    tft.setTextColor(TFT_CYAN, TFT_BLACK);
+    tft.println("Then open 192.168.4.1");
+    tft.println("in your browser");
   });
 
-  // Set connect timeout (seconds)
-  wm.setConnectTimeout(30);
+  // IMPORTANT: Do NOT call ESP.restart() on WiFi failure!
+  // Software reset causes QIO bootloader crash on this Zbit flash chip.
+  // Instead, keep retrying the config portal until WiFi is configured.
+  wm.setConnectTimeout(15);
+  // Config portal stays open for 5 minutes, then retries connection
+  wm.setConfigPortalTimeout(300);
 
-  bool res = wm.autoConnect(WIFI_AP_NAME, WIFI_AP_PASS);
-  if (!res) {
-    ESP.restart();
+  while (true) {
+    Serial.println("WiFi: Attempting autoConnect...");
+    bool res = wm.autoConnect(WIFI_AP_NAME, WIFI_AP_PASS);
+    if (res) {
+      Serial.println("WiFi: Connected!");
+      break;
+    }
+    Serial.println("WiFi: Config portal timed out, retrying...");
+    // Show retry message on screen
+    tft.fillScreen(TFT_BLACK);
+    tft.setTextColor(TFT_YELLOW, TFT_BLACK);
+    tft.setTextSize(2);
+    tft.setCursor(10, 100);
+    tft.println("Retrying WiFi...");
+    delay(3000);
   }
   // WiFi connected - main screen will be drawn in setup()
 }
