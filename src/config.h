@@ -28,7 +28,7 @@
 #define I2S_LRC  40
 #define I2S_DOUT 41
 
-// Amplifier shutdown pin
+// Amplifier shutdown (same pin as in board docs — internal pull-up keeps amp on if left unconfigured)
 #define AMP_SD 42
 
 // WiFi Manager Defaults

@@ -656,7 +656,7 @@ void gui_toggle_mute() {
   } else {
     // Mute - save current volume and set to 0
     savedVolume = audio.getVolume();
-    if (savedVolume == 0) savedVolume = 8;  // Default if already 0
+    if (savedVolume == 0) savedVolume = 8;
     isMuted = true;
     audio.setVolume(0);
     showVolume(0);

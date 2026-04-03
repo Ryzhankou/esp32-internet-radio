@@ -87,7 +87,7 @@ void setup() {
   
   // 6. Start playing & fetch weather
   updateWeather();
-  
+
   if (!stations.empty()) {
     int startIndex = currentStationIndex;
     if (startIndex < 0 || startIndex >= (int)stations.size()) {
@@ -130,6 +130,12 @@ void loop() {
 SPIClass touchSpi(FSPI);
 
 void setupDisplay() {
+  // Manual RST pulse — prevents white screen on cold boot / watchdog reset
+  pinMode(TFT_RST, OUTPUT);
+  digitalWrite(TFT_RST, HIGH); delay(10);
+  digitalWrite(TFT_RST, LOW);  delay(50);
+  digitalWrite(TFT_RST, HIGH); delay(150);
+
   Serial.println("  display: tft.init...");
   tft.init();
   Serial.println("  display: tft.init OK");
@@ -177,7 +183,7 @@ void setupWiFi() {
   // Ensure WiFi credentials are saved persistently
   WiFi.persistent(true);
   WiFi.setAutoReconnect(true);
-  
+
   WiFiManager wm;
   wm.setWiFiAutoReconnect(true);
 
